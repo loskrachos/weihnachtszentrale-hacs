@@ -19,14 +19,14 @@ const allText=()=>all(c._root,e=>!!e.textContent).map(e=>e.textContent).join(' '
 const groups=Array.from({length:6},(_,i)=>({at:'2026-10-30T'+String(i+6).padStart(2,'0')+':00:00+01:00',on:[{entity_id:'light.tree',name:'Baum',cover:''}],off:[]}));
 const data={model_version:'0.9.3',generated_at:'2026-10-30T05:00:00+01:00',until:'2026-10-31T05:00:00+01:00',timezone:'Europe/Berlin',actions:groups,warnings:[]};
 c.setConfig({view:'overview'});c.render();c._actions=data;c._showActions(c._root.querySelector('.action-list'));
-assert.equal(all(c._root,e=>e.className==='entry').length,4);assert(allText().includes('Baum'));assert(allText().includes('light.tree'));assert(!allText().includes('Zentrale Zeiten'));assert(allText().includes('Baum: An'));assert.equal(all(c._root,e=>e.tag==='a').length,0);
+assert.equal(all(c._root,e=>e.className==='entry').length,4);assert(allText().includes('Baum'));assert(allText().includes('light.tree'));assert(!allText().includes('Zentrale Zeiten'));assert(all(c._root,e=>e.className==='state-badge'&&e.textContent==='An').length);assert.equal(all(c._root,e=>e.tag==='a').length,0);
 c.setConfig({view:'actions'});c.render();c._actions=data;c._showActions(c._root.querySelector('.action-list'));assert.equal(all(c._root,e=>e.className==='entry').length,6);assert(!allText().includes('Modus speichern'));
 c._actions={...data,actions:[]};c._showActions(c._root.querySelector('.action-list'));assert(allText().includes('Keine weiteren Aktionen geplant'));
 c.setConfig({view:'configuration'});c.render();assert(allText().includes('Zentrale Zeiten'));assert(!allText().includes('Nächste vier Aktionen'));
 c._section='devices';c.render();
 const feedbackField=all(c._root,e=>e.children.some(x=>x.textContent==='Keine Zustandsrückmeldung (z. B. 433 MHz)'))[0];
 const feedbackBox=all(feedbackField,e=>e.type==='checkbox')[0];assert(feedbackBox);feedbackBox.checked=true;feedbackBox.handlers.change();assert.equal(c.settings.devices[0].no_feedback,true);
-c.setConfig({view:'overview'});c.render();assert(allText().includes('Ohne Zustandsrückmeldung'));assert(!allText().includes('Baum: An'));
+c.setConfig({view:'overview'});c.render();assert(allText().includes('Ohne Zustandsrückmeldung'));assert(!all(c._root,e=>e.className==='state-badge'&&e.textContent==='An').length);
 c.settings=structuredClone(settings);c.setConfig({view:'configuration'});c.render();
 const morning=c._eventOptions('morning_on','fixed').map(x=>x[0]);assert.deepEqual(morning,['fixed','sunrise','dawn']);const evening=c._eventOptions('evening_on','fixed').map(x=>x[0]);assert.deepEqual(evening,['fixed','sunset','dusk']);assert(c._eventOptions('morning_on','sunset').some(x=>x[0]==='sunset'&&x[1].includes('bestehende')));
 // Refresh reads latest saved configuration; old responses never replace new ones.

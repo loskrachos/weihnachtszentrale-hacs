@@ -1,4 +1,4 @@
-/* v0.9.3: configurable backend light control; no device IDs embedded. */
+/* UNRELEASED UI draft based on v0.9.3: configurable backend light control; no device IDs embedded. */
 class WeihnachtszentraleCard extends HTMLElement {
   setConfig(config) {
     this.config=config||{};
@@ -211,8 +211,9 @@ class WeihnachtszentraleCard extends HTMLElement {
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/engine'});
       if(data.model_version!=='0.9.3')throw new Error('Backend v0.9.3 fehlt.');
-      panel.replaceChildren(this._el('p',{text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
-      panel.append(this._el('p',{className:'small',text:'Aktivieren wendet den gespeicherten Zeitplan sofort auf alle Geräte mit aktiver Teilnahme an. Pausieren stoppt die Automatik und lässt die Lichter unverändert. Modus Aus schaltet bei aktiver Automatik die teilnehmenden Lichter aus.'}));
+      panel.replaceChildren(this._el('h3',{text:'⚡ Automatik'}),this._el('p',{className:'status-banner',text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
+      const help=this._el('details',{className:'technical-details'});help.append(this._el('summary',{text:'Hinweise zur Automatik'}));
+      help.append(this._el('p',{className:'small',text:'Aktivieren wendet den gespeicherten Zeitplan sofort auf alle Geräte mit aktiver Teilnahme an. Pausieren stoppt die Automatik und lässt die Lichter unverändert. Modus Aus schaltet bei aktiver Automatik die teilnehmenden Lichter aus.'}));
       const button=this._el('button',{text:data.enabled?'Automatik pausieren':'Automatik aktivieren',className:'primary'});
       button.addEventListener('click',async()=>{
         button.disabled=true;
@@ -221,7 +222,9 @@ class WeihnachtszentraleCard extends HTMLElement {
         finally{button.disabled=false}
       });panel.append(button);
       for(const [entity,error] of Object.entries(data.errors||{}))panel.append(this._el('p',{className:'error',text:entity+': '+error}));
-      panel.append(this._el('p',{className:'small',text:(data.covers?.enabled?'Rollladenkoordination aktiv. ':'Rollladenkoordination deaktiviert. ')+'Rollladensperre: nur abendliche Schließanforderungen über Weihnachtszentrale; morgens keine Änderung. „Keiner“ deaktiviert die Zuordnung. Pausierte Automatik hält neue automatische Schließanforderungen nicht zurück.'}));
+      panel.append(this._el('p',{className:'small',text:data.covers?.enabled?'🏠 Rollladenkoordination aktiv':'🏠 Rollladenkoordination deaktiviert'}));
+      help.append(this._el('p',{className:'small',text:(data.covers?.enabled?'Rollladenkoordination aktiv. ':'Rollladenkoordination deaktiviert. ')+'Rollladensperre: nur abendliche Schließanforderungen über Weihnachtszentrale; morgens keine Änderung. „Keiner“ deaktiviert die Zuordnung. Pausierte Automatik hält neue automatische Schließanforderungen nicht zurück.'}));
+      panel.append(help);
       if(data.covers?.pending?.length){
         panel.append(this._el('h3',{text:'Ausstehende Rollladenfahrten'}));
         for(const item of data.covers.pending){
@@ -267,16 +270,17 @@ class WeihnachtszentraleCard extends HTMLElement {
     }catch(e){panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
   }
   _renderOverview(card){
-    card.append(this._el('p',{className:'small',text:'Automatische Lichtsteuerung nach gespeicherten Einstellungen. Abendliche Rollladensperre nur über angebundene Schließaktionen. Partymodus ist noch nicht aktiv.'}));
-    card.append(this._el('div',{className:'engine-status'}));
-    this._refreshEngine();
-    card.append(this._field('Weihnachtsmodus',this._select([['off','Aus'],['reduced','Reduziert'],['full','Vollbetrieb']],this.settings.season,v=>{this.settings.season=v;this._refreshActions()})));
-    const save=this._el('button',{text:'Modus speichern',className:'primary'});save.addEventListener('click',()=>this._saveSettings(save));card.append(save);
-    card.append(this._el('h3',{text:'Aktuelle Gerätestände'}));const states=this._el('div',{className:'device-states'});card.append(states);this._showDeviceStates();
-    card.append(this._el('h3',{text:'Nächste vier Aktionen'}));
-    const panel=this._el('div',{className:'action-list'});card.append(panel);
-    this._actionControls(card);
-
+    const controls=this._el('div',{className:'overview-controls'});
+    const mode=this._el('section',{className:'section-entry'});
+    mode.append(this._el('h3',{text:'🎄 Weihnachtsmodus'}),this._field('Betrieb',this._select([['off','Aus'],['reduced','Reduziert'],['full','Vollbetrieb']],this.settings.season,v=>{this.settings.season=v;this._refreshActions()})));
+    const save=this._el('button',{text:'Modus speichern',className:'primary'});save.addEventListener('click',()=>this._saveSettings(save));
+    mode.append(this._el('div',{className:'actions'},[save]));
+    controls.append(mode,this._el('section',{className:'engine-status'}));card.append(controls);this._refreshEngine();
+    const deviceGroup=this._el('section',{className:'section-entry'});
+    deviceGroup.append(this._el('h3',{text:'💡 Aktuelle Gerätestände'}));
+    const states=this._el('div',{className:'device-states'});deviceGroup.append(states);card.append(deviceGroup);this._showDeviceStates();
+    card.append(this._el('h3',{text:'🕒 Nächste vier Aktionen'}));
+    const panel=this._el('div',{className:'action-list'});card.append(panel);this._actionControls(card);
   }
   _lightCapabilities(entityId){
     if(!entityId.startsWith('light.'))return {};
@@ -349,12 +353,13 @@ class WeihnachtszentraleCard extends HTMLElement {
     table.append(this._el('p',{className:'small',text:'Wirksame Lichtwerte ändern sich erst mit „Geräteeinstellungen speichern“. Das gilt auch beim Entfernen eines Zusatzfelds.'}));box.append(table);
   }
   _renderActionsPage(card){
-    card.append(this._el('p',{className:'small',text:'Zeitplan der kommenden 24 Stunden. Die Liste bestätigt keine ausgeführten Schaltbefehle; Automatikstatus auf der Übersicht beachten.'}));
+    const intro=this._el('section',{className:'section-entry'});
+    intro.append(this._el('h3',{text:'🗓 Zeitplan · nächste 24 Stunden'}),this._el('p',{className:'small',text:'Geplante Schaltungen nach gespeicherten Regeln. Ausgeführte Befehle und Automatikstatus stehen auf der Übersicht.'}));card.append(intro);
     card.append(this._el('div',{className:'action-list'}));this._actionControls(card);
   }
   _actionControls(card){
-    const refresh=this._el('button',{text:'Aktionen aktualisieren'});refresh.addEventListener('click',()=>this._refreshActions());card.append(refresh);
-    const reload=this._el('button',{text:'Gespeicherte Einstellungen neu laden'});reload.addEventListener('click',()=>this._load());card.append(reload);
+    const refresh=this._el('button',{text:'Aktionen aktualisieren'});refresh.addEventListener('click',()=>this._refreshActions());const controls=this._el('div',{className:'actions'});controls.append(refresh);
+    const reload=this._el('button',{text:'Gespeicherte Einstellungen neu laden'});reload.addEventListener('click',()=>this._load());controls.append(reload);card.append(controls);
   }
   _showDeviceStates(){
     const panel=this._root?.querySelector('.device-states');if(!panel||!this.settings)return;
@@ -363,7 +368,12 @@ class WeihnachtszentraleCard extends HTMLElement {
     const names={on:'An',off:'Aus',unavailable:'Nicht erreichbar',unknown:'Unbekannt'};
     for(const d of this.settings.devices){
       const state=this._hass.states[d.entity_id];
-      panel.append(this._el('p',{text:(d.name||d.entity_id)+': '+(d.no_feedback&&state&&state.state!=='unavailable'?'Ohne Zustandsrückmeldung – tatsächlicher Zustand unbekannt':(state?(names[state.state]||state.state):'Entität nicht vorhanden'))+' · '+d.entity_id}));
+      const noFeedback=d.no_feedback&&state&&state.state!=='unavailable';
+      const label=noFeedback?'Ohne Zustandsrückmeldung':(state?(names[state.state]||state.state):'Entität nicht vorhanden');
+      const row=this._el('div',{className:'status-row'});
+      row.append(this._el('strong',{text:d.name||d.entity_id}),this._el('span',{className:'state-badge'+(!state||state.state==='unavailable'?' state-error':''),text:label}));
+      const details=this._el('details',{className:'technical-details'});
+      details.append(this._el('summary',{text:'Technische Details'}),this._el('p',{className:'small',text:d.entity_id+(noFeedback?' · Tatsächlicher Zustand unbekannt.':'')}));row.append(details);panel.append(row);
     }
   }
   async _refreshActions(){
@@ -394,12 +404,19 @@ class WeihnachtszentraleCard extends HTMLElement {
     const groups=this._view()==='overview'?data.actions.slice(0,4):data.actions;
     if(!groups.length)panel.append(this._el('p',{text:'Keine weiteren Aktionen geplant'}));
     for(const group of groups){
-      const box=this._el('div',{className:'entry'});box.append(this._el('strong',{text:format.format(new Date(group.at))}));
+      const box=this._el('div',{className:'entry'});box.append(this._el('strong',{className:'action-time',text:'🕒 '+format.format(new Date(group.at))}));
       for(const key of ['on','off'])if(group[key]?.length){
-        box.append(this._el('p',{text:(key==='on'?'Einschalten: ':'Ausschalten: ')+group[key].map(d=>(d.name||d.entity_id)+' ('+d.entity_id+')').join(', ')}));
-        const covers=[...new Set(group[key].map(d=>d.cover).filter(Boolean))];
-        if(covers.length)box.append(this._el('p',{className:'small',text:'Rollladenbezug: '+covers.join(', ')+' – Sperre nur bei angebundener Schließautomation.'}));
+        const row=this._el('div',{className:'action-row'});
+        row.append(this._el('span',{className:'action-badge',text:key==='on'?'💡 Einschalten':'⏻ Ausschalten'}));
+        const list=this._el('ul',{className:'action-devices'});
+        for(const d of group[key])list.append(this._el('li',{text:d.name||d.entity_id}));row.append(list);box.append(row);
       }
+      const details=this._el('details',{className:'technical-details'});details.append(this._el('summary',{text:'Technische Details'}));
+      for(const key of ['on','off'])if(group[key]?.length){
+        details.append(this._el('p',{className:'small',text:(key==='on'?'Einschalten: ':'Ausschalten: ')+group[key].map(d=>d.entity_id).join(', ')}));
+        const covers=[...new Set(group[key].map(d=>d.cover).filter(Boolean))];
+        if(covers.length)details.append(this._el('p',{className:'small',text:'Rollladenbezug: '+covers.join(', ')+' – Sperre nur bei angebundener Schließautomation.'}));
+      }box.append(details);
       panel.append(box);
     }
     for(const warning of data.warnings||[])panel.append(this._el('p',{className:'error',text:warning.replace('morning:','Morgens:').replace('evening:','Abends:')}));
@@ -424,10 +441,20 @@ class WeihnachtszentraleCard extends HTMLElement {
       label>select,label>input:not([type="checkbox"]){display:block;width:100%}
       input[type="checkbox"]{align-self:flex-start;width:auto}
       .entry{min-width:0;border:1px solid var(--divider-color);padding:12px;border-radius:10px;margin:8px 0;overflow-wrap:anywhere}
-      .device-entry,.section-entry,.cover-options{min-width:0;border-radius:10px;overflow-wrap:anywhere;border:2px solid var(--secondary-text-color);border-inline-start:5px solid var(--wz-line);background:var(--secondary-background-color,var(--card-background-color));padding:16px;margin:22px 0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+      .device-entry,.section-entry,.cover-options,.engine-status,.action-list>.entry{min-width:0;border-radius:10px;overflow-wrap:anywhere;border:2px solid var(--secondary-text-color);border-inline-start:5px solid var(--wz-line);background:var(--secondary-background-color,var(--card-background-color));padding:16px;margin:22px 0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
       .device-entry>strong,.section-entry>strong{display:block;font-size:1.05rem;padding-bottom:8px}
       .device-entry .device-section,.device-entry .settings-table{border-top:1px solid var(--divider-color)}
-      .times>.entry{margin:0}.section-entry>h3,.cover-options>h3{margin-top:0}
+      .overview-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+      .overview-controls>.section-entry,.overview-controls>.engine-status{margin:12px 0}
+      .status-banner{font-weight:600}.status-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;padding:14px 0;border-bottom:1px solid var(--divider-color)}
+      .status-row:last-child{border-bottom:0}.status-row>.technical-details{grid-column:1/-1}
+      .state-badge,.action-badge{display:inline-block;background:var(--card-background-color);border:1px solid var(--wz-line);border-radius:8px;padding:5px 10px;font-size:.85rem}.state-error{border-color:var(--error-color);color:var(--error-color)}
+      .technical-details{margin-top:10px}.technical-details summary{font-size:.8rem;color:var(--secondary-text-color);cursor:pointer}.technical-details summary:focus-visible{outline:2px solid var(--wz-line)}
+      .action-time{display:block;font-size:1.05rem}.action-row{display:grid;grid-template-columns:minmax(130px,160px) minmax(0,1fr);gap:12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--divider-color)}
+      .action-devices{margin:0;padding-left:20px}.action-devices>li{padding:3px 0}.action-list>.entry{margin:16px 0}
+      @container (min-width:800px){.overview-controls{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+      @container (max-width:599px){.status-row,.action-row{grid-template-columns:minmax(0,1fr)}.state-badge,.action-badge{justify-self:start}}
+      .times>.entry{margin:0}.section-entry>h3,.cover-options>h3,.engine-status>h3{margin-top:0}
       .entry label{margin-top:8px}
       .entry button{margin-top:10px}
       .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0;margin-top:15px}
