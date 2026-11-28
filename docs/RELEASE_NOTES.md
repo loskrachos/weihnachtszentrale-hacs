@@ -1,7 +1,7 @@
-# v0.9.2 – Label filter for adding devices
+# v0.9.3 – Structured configuration and Christmas-green accents
 
-The device configuration offers an optional Home Assistant label filter above the add-device picker. A matching label on either the entity or its associated HA device is sufficient. Without a filter, all supported light/switch entities remain available; existing participants are always shown and keep running regardless of labels. Already configured entities remain excluded from the picker.
+Configuration now has Times, Devices and Settings sections. Optional cover coordination is located under Settings with its independent save/reload controls. Unsaved time/device values and cover-option drafts remain available when switching sections.
 
-The selected filter is a browser-local preference, separate from saved automation settings. Use **Labels aktualisieren** after changing labels in Home Assistant. Missing/deleted labels and registry read failures are shown explicitly; an active filter never silently expands to all entities. No registry labels are created or changed by the integration.
+Time rules, time preview and general settings share the clear outer borders and backgrounds of participant cards. Green accents replace blue accents on borders, primary buttons and keyboard focus indicators. Label controls align along their bottom edges, and an explicit reset button clears the filter without changing participants.
 
-Resolves #1. Lighting schedules and cover coordination are unchanged.
+Addresses #9. No schedule or cover-coordination runtime logic changes.
