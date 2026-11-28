@@ -4,16 +4,16 @@ Updated: 2026-11-24. GitHub is the maintained source for project documentation, 
 
 ## Current release
 
-[v0.9.1](https://github.com/loskrachos/weihnachtszentrale-hacs/releases/tag/v0.9.1) provides backend lighting schedules, reduced/full seasons, opt-in turn-on properties, optional evening cover coordination and structured configuration with Times / Devices subpages. Updates use Home Assistant Marketplace; the bundled frontend resource is migrated automatically in storage mode.
+[v0.9.2](https://github.com/loskrachos/weihnachtszentrale-hacs/releases/tag/v0.9.2) provides backend lighting schedules, reduced/full seasons, opt-in turn-on properties, optional evening cover coordination and structured configuration with Times / Devices subpages. Updates use Home Assistant Marketplace; the bundled frontend resource is migrated automatically in storage mode.
 
 ## Validation evidence
 
 Keep these evidence levels distinct in future changes:
 
-- Automated tests: v0.9.1 passed 160 Python tests and four JavaScript regression programs using simulated HA/DOM interfaces. These do not prove physical actuator behavior.
+- Automated tests: v0.9.2 passed 160 Python tests and four JavaScript regression programs using simulated HA/DOM interfaces. These do not prove physical actuator behavior.
 - Browser checks: the field-selection workflow was exercised with simulated devices; the installed HA frontend was checked for the two configuration pages, preserved settings and the new checkbox selector.
-- Confirmed live operation: a user confirmed scheduled lighting on/off, manual light override/pause behavior in the documented cases, and the regular evening cover sequence: both routed covers stayed open while the lights were on and closed after lights-off. Marketplace upgrades through v0.9.1 and configuration preservation were checked on the development installation.
-- Still unconfirmed on real hardware: deliberate manual cover movement during a pending hold, intermediate cover targets, and actual application of newly configured effects. New v0.9.1 field/value saves have automated coverage but await user acceptance on real HA.
+- Confirmed live operation: a user confirmed scheduled lighting on/off, manual light override/pause behavior in the documented cases, and the regular evening cover sequence: both routed covers stayed open while the lights were on and closed after lights-off. Marketplace upgrades through v0.9.2 and configuration preservation were checked on the development installation.
+- Still unconfirmed on real hardware: deliberate manual cover movement during a pending hold, intermediate cover targets, and actual application of newly configured effects. New v0.9.2 field/value saves have automated coverage but await user acceptance on real HA.
 
 These observations concern the development installation; they are not a universal compatibility or safety guarantee.
 
@@ -22,7 +22,7 @@ These observations concern the development installation; they are not a universa
 - [#1: Label-based device filtering](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/1) — open.
 - [#2: Per-device turn-on behavior](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/2) — native light properties delivered; real effect acceptance and separate scene/script/select actions remain open.
 - [#3: Preserve deferred cover targets after manual movement](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/3) — implementation completed in v0.7.2; see validation limits above.
-- [#4: Structured configuration and field selection](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/4) — delivered in v0.9.1; visual/user acceptance remains separate from implementation checks.
+- [#4: Structured configuration and field selection](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/4) — delivered in v0.9.2; visual/user acceptance remains separate from implementation checks.
 - [#5: Automatic sidebar panel and seasonal visibility](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/5) — open.
 - [#6: Modern glass-inspired Christmas app redesign](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/6) — design backlog, not implemented.
 
@@ -33,3 +33,7 @@ Party mode and morning cover opening are not implemented. Do not describe propos
 Use issues for feature requests, bugs, decisions and acceptance feedback. Keep installation, behavior and limitations in the relevant files under docs/. Record release-specific changes in release notes and immutable GitHub releases. Include test commands/results and distinguish automated, browser and user-confirmed physical checks. Link related issues instead of duplicating a second project diary.
 
 Keep credentials, HA storage files, backups, private device IDs and personal automation configurations out of public issues and documentation. Local backups and private operational notes may remain local; do not synchronize them to a second release repository.
+
+## v0.9.2 label-filter implementation
+
+Issue #1: optional add-device label filter, matching entity or associated-device labels. Existing participants and runtime configuration are unaffected. Browser-local preference, explicit registry refresh, fail-closed missing-label/error handling. Locally verified with 160 Python tests, five JS regression programs and a mocked browser fixture. Release/deployment verification is recorded in #1 separately. HA 2026.11.2 registry command contract checked against upstream source.

@@ -1,5 +1,7 @@
-# v0.9.1 – Clearer device boundaries
+# v0.9.2 – Label filter for adding devices
 
-Participant cards now use a stronger two-pixel outer border, a five-pixel theme-colored leading accent, increased spacing and a subtle background/shadow. Internal separators stay thin so individual device boundaries are visually distinct.
+The device configuration offers an optional Home Assistant label filter above the add-device picker. A matching label on either the entity or its associated HA device is sufficient. Without a filter, all supported light/switch entities remain available; existing participants are always shown and keep running regardless of labels. Already configured entities remain excluded from the picker.
 
-This styling applies only to participant cards. Time controls, action groups, device settings and automation behavior are unchanged. Addresses #7; the broader app redesign remains tracked in #6.
+The selected filter is a browser-local preference, separate from saved automation settings. Use **Labels aktualisieren** after changing labels in Home Assistant. Missing/deleted labels and registry read failures are shown explicitly; an active filter never silently expands to all entities. No registry labels are created or changed by the integration.
+
+Resolves #1. Lighting schedules and cover coordination are unchanged.

@@ -1,4 +1,4 @@
-/* v0.9.1: configurable backend light control; no device IDs embedded. */
+/* v0.9.2: configurable backend light control; no device IDs embedded. */
 class WeihnachtszentraleCard extends HTMLElement {
   setConfig(config) {
     this.config=config||{};
@@ -67,7 +67,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     try {
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/preview',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._previewRequest)return;
-      if(result.model_version!=='0.9.1')throw new Error('Backend v0.9.1 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.9.2')throw new Error('Backend v0.9.2 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this.preview=result;this._showPreview(panel);
     } catch(e) {
       if(request===this._previewRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}));
@@ -116,9 +116,70 @@ class WeihnachtszentraleCard extends HTMLElement {
       this.error='Bitte einen vorhandenen Schalter oder eine Leuchte auswählen.';
       this.render();return;
     }
+    if(!this._matchesLabel(entityId)){this.error='Das Gerät passt nicht zum gewählten Label-Filter.';this.render();return}
     this._dirty=true;this._invalidatePreview();this.error='';
     this.settings.devices.push({id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())),entity_id:entityId,name:this._hass.states[entityId]?.attributes?.friendly_name||entityId,enabled:true,season:'full',profile:'evening',cover:''});
     this.render();
+  }
+  _labelFilterValue(){
+    if(this._labelFilter===undefined){
+      try{this._labelFilter=window.localStorage?.getItem('weihnachtszentrale.deviceLabel')||''}catch(_){this._labelFilter=''}
+    }
+    return this._labelFilter;
+  }
+  _setLabelFilter(value){
+    this._labelFilter=value;
+    try{window.localStorage?.setItem('weihnachtszentrale.deviceLabel',value)}catch(_){}
+    this.render();
+  }
+  async _loadLabelRegistry(){
+    if(this._labelsLoading)return;
+    this._labelsLoading=true;this._labelsError='';
+    try{
+      const [labels,entities,devices]=await Promise.all([
+        'config/label_registry/list','config/entity_registry/list','config/device_registry/list'
+      ].map(type=>this._hass.connection.sendMessagePromise({type})));
+      if(![labels,entities,devices].every(Array.isArray))throw new Error('Ungültige Label-Daten erhalten.');
+      this._labelData={labels,entities:new Map(entities.map(e=>[e.entity_id,e])),devices:new Map(devices.map(d=>[d.id,d]))};
+    }catch(e){this._labelData=null;this._labelsError=String(e.message||e)}
+    finally{
+      this._labelsLoading=false;
+      if(this._root&&this._view()==='configuration'&&(this._section||'times')==='devices')this.render();
+    }
+  }
+  _matchesLabel(entityId){
+    const label=this._labelFilterValue();
+    if(!label)return true;
+    if(!this._labelData?.labels.some(l=>l.label_id===label))return false;
+    const entity=this._labelData.entities.get(entityId);
+    return !!(entity?.labels?.includes(label)||this._labelData.devices.get(entity?.device_id)?.labels?.includes(label));
+  }
+  _deviceChoices(){
+    const registered=new Set(this.settings.devices.map(d=>d.entity_id));
+    return Object.keys(this._hass.states).filter(x=>['switch','light'].includes(x.split('.')[0])&&!registered.has(x)&&this._matchesLabel(x)).sort();
+  }
+  _devicePicker(card){
+    const label=this._labelFilterValue();
+    if(!this._labelData&&!this._labelsLoading&&!this._labelsError)this._loadLabelRegistry();
+    const filter=document.createElement('select');filter.className='label-filter';filter.setAttribute?.('aria-label','Geräteauswahl nach Label filtern');
+    const options=[['','Alle Geräte (kein Label-Filter)'],...(this._labelData?.labels||[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'de')).map(l=>[l.label_id,l.name])];
+    if(label&&!options.some(([id])=>id===label))options.push([label,this._labelData?'Gewähltes Label nicht mehr vorhanden':'Gewähltes Label (noch nicht geladen)']);
+    for(const [value,text] of options){const option=this._el('option',{value,text});option.selected=value===label;filter.append(option)}
+    filter.addEventListener('change',()=>this._setLabelFilter(filter.value));
+    const refresh=this._el('button',{text:this._labelsLoading?'Labels werden geladen …':'Labels aktualisieren',disabled:!!this._labelsLoading});
+    refresh.addEventListener('click',()=>{this._loadLabelRegistry();this.render()});
+    card.append(this._el('h3',{text:'➕ Gerät hinzufügen'}),this._el('div',{className:'actions device-actions'},[this._field('Label-Filter',filter),refresh]));
+    if(this._labelsError)card.append(this._el('p',{className:'error',text:'Labels konnten nicht geladen werden: '+this._labelsError+' · Erneut aktualisieren oder „Alle Geräte“ wählen.'}));
+    else if(label&&this._labelData&&!this._labelData.labels.some(l=>l.label_id===label))card.append(this._el('p',{className:'error',text:'Das gewählte Label wurde entfernt. Bitte ein anderes Label oder „Alle Geräte“ wählen.'}));
+    else if(this._labelData&&!this._labelData.labels.length)card.append(this._el('p',{className:'small',text:'Noch keine Labels in Home Assistant eingerichtet.'}));
+    const choices=this._deviceChoices();
+    const picker=this._select([['','Gerät auswählen'],...choices.map(x=>[x,(this._hass.states[x]?.attributes?.friendly_name||x)+' ('+x+')'])],'',()=>{});
+    picker.className='device-picker';picker.disabled=!choices.length;
+    const add=this._el('button',{text:'Gerät hinzufügen',disabled:!choices.length});
+    add.addEventListener('click',()=>this._addDevice(picker.value));
+    card.append(this._el('div',{className:'actions device-actions'},[picker,add]));
+    card.append(this._el('p',{className:'small',text:choices.length+' auswählbare Geräte · Filter gilt nur fürs Hinzufügen und wird in diesem Browser gemerkt. Labels an Entität oder HA-Gerät zählen; vorhandene Teilnehmer bleiben unverändert.'}));
+    if(!choices.length&&!this._labelsLoading)card.append(this._el('p',{text:'Keine weiteren passenden Leuchten oder Schalter vorhanden.'}));
   }
   _eventOptions(key,current){
     const all={fixed:'Uhrzeit',sunrise:'Sonnenaufgang',sunset:'Sonnenuntergang',dawn:'Morgendämmerung',dusk:'Abenddämmerung'};
@@ -147,7 +208,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     const panel=this._root?.querySelector('.engine-status');if(!panel)return;
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/engine'});
-      if(data.model_version!=='0.9.1')throw new Error('Backend v0.9.1 fehlt.');
+      if(data.model_version!=='0.9.2')throw new Error('Backend v0.9.2 fehlt.');
       panel.replaceChildren(this._el('p',{text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
       panel.append(this._el('p',{className:'small',text:'Aktivieren wendet den gespeicherten Zeitplan sofort auf alle Geräte mit aktiver Teilnahme an. Pausieren stoppt die Automatik und lässt die Lichter unverändert. Modus Aus schaltet bei aktiver Automatik die teilnehmenden Lichter aus.'}));
       const button=this._el('button',{text:data.enabled?'Automatik pausieren':'Automatik aktivieren',className:'primary'});
@@ -314,7 +375,7 @@ class WeihnachtszentraleCard extends HTMLElement {
       }
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/actions',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._actionRequest)return;
-      if(result.model_version!=='0.9.1')throw new Error('Backend v0.9.1 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.9.2')throw new Error('Backend v0.9.2 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this._actions=result;this._showActions(panel);
     }catch(e){if(request===this._actionRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
   }
@@ -372,7 +433,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     </style>`;
     const card=this._el('ha-card');this._root.append(card);
     const titles={overview:'Übersicht',configuration:'Konfiguration',actions:'Kommende Aktionen'};
-    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.9.1 – '+titles[this._view()]}));
+    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.9.2 – '+titles[this._view()]}));
     if(this.error)card.append(this._el('p',{className:'error',text:this.error}));
     if(!this.settings)return;
     if(this._view()==='overview'){this._renderOverview(card);return}
@@ -420,13 +481,7 @@ class WeihnachtszentraleCard extends HTMLElement {
       this._extraSettings(d,box);
       const rm=this._el('button',{text:'Entfernen'});rm.addEventListener('click',()=>{this._dirty=true;this._invalidatePreview();this.settings.devices=this.settings.devices.filter(x=>x.id!==d.id);this.render()});box.append(rm);card.append(box);
     }
-    const registered=new Set(this.settings.devices.map(d=>d.entity_id));
-    const choices=Object.keys(this._hass.states).filter(x=>['switch','light'].includes(x.split('.')[0])&&!registered.has(x)).sort();
-    const row=this._el('div',{className:'actions device-actions'});
-    const picker=this._select([['','Gerät auswählen'],...choices.map(x=>[x,(this._hass.states[x]?.attributes?.friendly_name||x)+' ('+x+')'])],'',()=>{});
-    const add=this._el('button',{text:'Gerät hinzufügen'});
-    add.addEventListener('click',()=>this._addDevice(picker.value));
-    row.append(picker,add);card.append(row);
+    this._devicePicker(card);
     }
     const actions=this._el('div',{className:'actions'});const save=this._el('button',{text:section==='times'?'Zeiten speichern':'Geräteeinstellungen speichern',className:'primary'});const reload=this._el('button',{text:'Neu laden'});
     save.addEventListener('click',()=>this._saveSettings(save));
