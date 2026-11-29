@@ -156,7 +156,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "weihnachtszentrale/get"})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_get(hass, connection, msg):
     runtime = hass.data.get(DOMAIN)
@@ -167,7 +166,6 @@ async def ws_get(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "weihnachtszentrale/save", vol.Required("settings"): dict, vol.Optional("scope", default="all"): vol.In(("all","times","devices","season"))})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_save(hass, connection, msg):
     runtime = hass.data.get(DOMAIN)
@@ -186,6 +184,15 @@ async def ws_save(hass, connection, msg):
         except (vol.Invalid, TypeError, ValueError, KeyError) as exc:
             connection.send_error(msg["id"], "invalid_settings", str(exc))
             return
+        # Only membership changes require admin. Compare stable IDs AND entity IDs
+        # under the save lock; names/order/settings remain editable by household users.
+        if not getattr(getattr(connection, 'user', None), 'is_admin', False):
+            existing = {(d['id'], d['entity_id']) for d in runtime['settings']['devices']}
+            proposed_members = {(d['id'], d['entity_id']) for d in settings['devices']}
+            if existing != proposed_members:
+                connection.send_error(msg['id'], 'unauthorized',
+                    'Nur Administratoren dürfen Lichter hinzufügen, entfernen oder ersetzen. Bitte Einstellungen neu laden.')
+                return
         await runtime["store"].async_save(settings)
         runtime["settings"] = settings
         async_dispatcher_send(hass, SIGNAL_SETTINGS_CHANGED)
@@ -196,7 +203,6 @@ async def ws_save(hass, connection, msg):
 
 @websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/device_fields',
     vol.Required('entity_id'): str, vol.Required('fields'): list})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_device_fields(hass, connection, msg):
     """Persist UI field selection only; never apply light values or tick the engine."""
@@ -222,7 +228,6 @@ async def ws_device_fields(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "weihnachtszentrale/preview", vol.Required("settings"): dict})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_preview(hass, connection, msg):
     """Preview current form values without saving or switching anything."""
@@ -242,7 +247,6 @@ async def ws_preview(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/engine'})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_engine(hass, connection, msg):
     runtime = hass.data.get(DOMAIN)
@@ -253,7 +257,6 @@ async def ws_engine(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/cover_options', vol.Optional('options'): dict})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_cover_options(hass, connection, msg):
     runtime = hass.data.get(DOMAIN)
@@ -272,7 +275,6 @@ async def ws_cover_options(hass, connection, msg):
 
 @websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/light',
                                 vol.Required('entity_id'): str, vol.Required('on'): bool})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_light(hass, connection, msg):
     runtime = hass.data.get(DOMAIN)
@@ -288,7 +290,6 @@ async def ws_light(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/enable', vol.Required('enabled'): bool})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_enable(hass, connection, msg):
     runtime = hass.data.get(DOMAIN)
@@ -300,7 +301,6 @@ async def ws_enable(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "weihnachtszentrale/actions", vol.Required("settings"): dict})
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_actions(hass, connection, msg):
     """Read-only rolling action preview; never calls device services."""

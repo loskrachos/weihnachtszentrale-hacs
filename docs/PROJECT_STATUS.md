@@ -45,3 +45,7 @@ Issue #9: independent Settings section for optional cover coordination; consiste
 ## v0.10.0 overview/actions and compact control tiles
 
 User authorized publication on 2026-11-29. Includes the previous unreleased layout (#10) and light tiles (#11). Local validation: 168 Python tests and six JS regression programs; browser walkthrough with simulated devices confirmed explicit controls, red/green states and assumed-state labeling. No real device command was sent during local verification. Release/deployment evidence and physical acceptance are recorded in #10/#11. The app/glass makeover (#6) was discarded; label-filter live acceptance (#1) confirmed by the user. See LIGHT_TILES.md for behavior and limits.
+
+## v0.10.1 household access
+
+User approved the simple shared-household policy: only participant additions/removals require admin; other controls and existing settings are shared by authenticated users. Membership is enforced server-side, not only hidden in the UI. Mode buttons from #12 are included. 174 Python tests and six JS regression programs pass locally. Publication, installation and real-account acceptance evidence is tracked in #12/#13. See PERMISSIONS.md.

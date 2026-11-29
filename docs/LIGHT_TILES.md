@@ -1,6 +1,6 @@
 # Light tiles and overview layout
 
-Overview contains responsive tiles for every configured participant. HA state icons respect entity-registry/state icon overrides; domain fallback is provided by ha-state-icon. Explicit On/Off buttons use a new admin-only websocket command restricted to configured light/switch participants. Missing/unavailable devices cannot be switched; busy controls suppress duplicate submissions and show errors.
+Overview contains responsive tiles for every configured participant. HA state icons respect entity-registry/state icon overrides; domain fallback is provided by ha-state-icon. Explicit On/Off buttons use a new authenticated-user websocket command restricted to configured light/switch participants. Missing/unavailable devices cannot be switched; busy controls suppress duplicate submissions and show errors.
 
 Successful automation and tile dispatches persist the latest action/time/source in engine storage. No-feedback tiles display that action as assumed, never as physical confirmation; old phase records do not invent an assumed state. Reporting devices display the HA state. Explicit manual tile commands consume the current schedule phase under the engine lock, preserving the override until a relevant schedule change. Disabled participation remains disabled. Explicit automation reactivation still reapplies the plan.
 

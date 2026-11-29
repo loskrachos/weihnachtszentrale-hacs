@@ -68,7 +68,7 @@ class LightEngine:
         return {'enabled': self.state['enabled'], 'errors': deepcopy(self.errors),
                 'history': deepcopy(self.history), 'last_checked': self.last_checked,
                 'last_commands': deepcopy({k:v for k,v in self.state.get('last_commands', {}).items() if k in {d['entity_id'] for d in self.settings()['devices']}}),
-                'model_version': '0.10.0', 'covers': self.covers.status() if self.covers else {}}
+                'model_version': '0.10.1', 'covers': self.covers.status() if self.covers else {}}
 
     def _record_command(self, entity_id, desired, source, now):
         self.state.setdefault('last_commands', {})[entity_id] = {

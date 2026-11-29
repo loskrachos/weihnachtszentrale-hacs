@@ -10,14 +10,14 @@ set innerHTML(v){this.html=v;this.children=[]}
 attachShadow(){return new Element('shadow')}
 }
 let Card;
-vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0100.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{},crypto:{randomUUID:()=> 'new-id'},alert:()=>{},setInterval:(fn,ms)=>{timerFn=fn;return 1},clearInterval:()=>{timerFn=null}});
+vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0101.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{},crypto:{randomUUID:()=> 'new-id'},alert:()=>{},setInterval:(fn,ms)=>{timerFn=fn;return 1},clearInterval:()=>{timerFn=null}});
 const all=(e,p)=>[...(p(e)?[e]:[]),...e.children.flatMap(c=>all(c,p))];
 (async()=>{
-const c=new Card();c._root=new Element('shadow');c._hass={states:{'light.tree':{state:'on',attributes:{}}}};
+const c=new Card();c._root=new Element('shadow');c._hass={user:{is_admin:true},states:{'light.tree':{state:'on',attributes:{}}}};
 const t={event:'fixed',time:'06:00',offset:0,twilight:'civil'};const settings={season:'full',devices:[{id:'1',entity_id:'light.tree',name:'Baum',enabled:true,profile:'both',season:'both',cover:''}],times:Object.fromEntries(['morning_on','morning_off','evening_on','evening_off'].map(k=>[k,{...t}]))};c.settings=structuredClone(settings);
 const allText=()=>all(c._root,e=>!!e.textContent).map(e=>e.textContent).join(' ');
 const groups=Array.from({length:6},(_,i)=>({at:'2026-10-30T'+String(i+6).padStart(2,'0')+':00:00+01:00',on:[{entity_id:'light.tree',name:'Baum',cover:''}],off:[]}));
-const data={model_version:'0.10.0',generated_at:'2026-10-30T05:00:00+01:00',until:'2026-10-31T05:00:00+01:00',timezone:'Europe/Berlin',actions:groups,warnings:[]};
+const data={model_version:'0.10.1',generated_at:'2026-10-30T05:00:00+01:00',until:'2026-10-31T05:00:00+01:00',timezone:'Europe/Berlin',actions:groups,warnings:[]};
 c.setConfig({view:'overview'});c.render();c._actions=data;c._showActions(c._root.querySelector('.action-list'));
 assert.equal(all(c._root,e=>e.className==='entry').length,4);assert(allText().includes('Baum'));assert(allText().includes('light.tree'));assert(!allText().includes('Zentrale Zeiten'));assert(all(c._root,e=>e.className==='state-badge'&&e.textContent==='Ein').length);assert.equal(all(c._root,e=>e.tag==='a').length,0);
 c.setConfig({view:'actions'});c.render();c._actions=data;c._showActions(c._root.querySelector('.action-list'));assert.equal(all(c._root,e=>e.className==='entry').length,6);assert(!allText().includes('Modus speichern'));
@@ -44,7 +44,7 @@ c.settings=structuredClone(settings);c.setConfig({view:'overview'});
 let armed=false,activation=[];
 c._hass.connection.sendMessagePromise=async m=>{
   if(m.type==='weihnachtszentrale/enable'){armed=m.enabled;activation.push(m)}
-  return {model_version:'0.10.0',enabled:armed,errors:{'light.tree':'Testfehler'},history:[]};
+  return {model_version:'0.10.1',enabled:armed,errors:{'light.tree':'Testfehler'},history:[]};
 };
 c.render();await c._refreshEngine();
 assert(allText().includes('Automatik pausiert'));assert(allText().includes('Testfehler'));
@@ -58,7 +58,7 @@ let pendingCovers=[{cover:'cover.test',position:30,status:'waiting',message:'War
 c._hass.callService=async(domain,action,data)=>{
  assert.equal(domain,'weihnachtszentrale');assert.equal(action,'cancel_cover_close');assert.equal(data.cover_entity,'cover.test');pendingCovers=[];
 };
-c._hass.connection.sendMessagePromise=async()=>({model_version:'0.10.0',enabled:true,covers:{pending:pendingCovers,history:[]},errors:{},history:[]});
+c._hass.connection.sendMessagePromise=async()=>({model_version:'0.10.1',enabled:true,covers:{pending:pendingCovers,history:[]},errors:{},history:[]});
 await c._refreshEngine();assert(allText().includes('Ausstehende Rollladenfahrten'));assert(allText().includes('Wartet auf Licht-Aus'));
 const cancelCover=all(c._root,e=>e.tag==='button'&&e.textContent==='Verwerfen: cover.test')[0];
 await cancelCover.handlers.click();assert.equal(pendingCovers.length,0);assert(!allText().includes('Wartet auf Licht-Aus'));
@@ -105,5 +105,14 @@ all(c._root,e=>e.tag==='button'&&e.textContent==='💡 Geräte')[0].handlers.cli
 const plainBox=new Element('box');c._extraSettings({entity_id:'switch.plain',fields:[],turn_on:{}},plainBox);assert.equal(plainBox.children.length,0);
 // Old opted-in values remain visible without a fields migration.
 assert.deepEqual(Array.from(c._fields({turn_on:{effect:'Christmas Tree'}})),['effect']);
+// Shared household access: operational controls remain, membership controls do not.
+c._hass.user={is_admin:false};c.setConfig({view:'configuration'});c._section='devices';c.render();
+assert(!all(c._root,e=>e.tag==='button'&&['Entfernen','Gerät hinzufügen'].includes(e.textContent)).length);
+assert(all(c._root,e=>e.textContent==='Geräteeinstellungen speichern').length);
+const beforeCount=c.settings.devices.length;c._addDevice('switch.not_allowed');assert.equal(c.settings.devices.length,beforeCount);
+c.error='';c.setConfig({view:'overview'});c.render();
+const modeGroup=c._root.querySelector('.mode-buttons');assert(modeGroup);assert.equal(all(modeGroup,e=>e.tag==='button').length,3);
+assert(!all(modeGroup,e=>e.tag==='select').length);assert(all(c._root,e=>e.textContent==='Modus speichern').length);
+const reduced=all(modeGroup,e=>e.textContent==='Reduziert')[0];reduced.handlers.click();assert.equal(c.settings.season,'reduced');assert(c._modeDraft);
 console.log('PASS B2 UI: three page modes, 4 vs all groups, IDs and empty state, event filters/legacy values, latest saved data, stale-response rejection, mode save preserves config, timer cleanup. Simulated DOM only.');
 })().catch(e=>{console.error(e);process.exit(1)});

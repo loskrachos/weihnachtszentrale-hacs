@@ -1,9 +1,10 @@
-/* v0.10.0: configurable backend light control; no device IDs embedded. */
+/* v0.10.1: configurable backend light control; no device IDs embedded. */
 class WeihnachtszentraleCard extends HTMLElement {
   setConfig(config) {
     this.config=config||{};
     if(!['overview','configuration','actions'].includes(this.config.view||'overview'))throw new Error('Unbekannte Weihnachtszentrale-Ansicht.');
   }
+  _canManageDevices(){return this._hass?.user?.is_admin===true}
   _view(){return this.config?.view||'overview'}
   connectedCallback(){
     if(this.settings&&this._hass)this._load();
@@ -15,7 +16,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     this._hass = value;
     if(this._root&&this.settings&&this._view()==='configuration'){
       const signature=JSON.stringify(this.settings.devices.map(d=>this._lightCapabilities(d.entity_id)));
-      if(signature!==this._capabilitiesSignature){this._capabilitiesSignature=signature;this.render()}
+      if(signature!==this._capabilitiesSignature||this._renderedAdmin!==this._canManageDevices()){this._capabilitiesSignature=signature;this.render()}
     }
     if(this._root&&this._view()==='overview')this._showDeviceStates();
     if (!this._root) {
@@ -27,7 +28,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     try {
       this._invalidatePreview();
       this.settings = await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/get'});
-      this.error = '';this._notice='';this._dirty=false;
+      this.error = '';this._notice='';this._dirty=false;this._modeDraft=false;
     } catch (e) { this.error = String(e.message || e); }
     this.render();
     if(this.settings&&this._view()!=='configuration')await this._refreshActions();
@@ -67,7 +68,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     try {
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/preview',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._previewRequest)return;
-      if(result.model_version!=='0.10.0')throw new Error('Backend v0.10.0 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.10.1')throw new Error('Backend v0.10.1 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this.preview=result;this._showPreview(panel);
     } catch(e) {
       if(request===this._previewRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}));
@@ -108,6 +109,7 @@ class WeihnachtszentraleCard extends HTMLElement {
   }
   _addDevice(entityId) {
     if(!entityId)return;
+    if(!this._canManageDevices()){this.error='Nur Administratoren dürfen Lichter hinzufügen.';this.render();return;}
     if(this.settings.devices.some(d=>d.entity_id===entityId)) {
       this.error='Dieses Gerät ist bereits eingetragen: '+entityId;
       this.render();return;
@@ -201,7 +203,8 @@ class WeihnachtszentraleCard extends HTMLElement {
       }
       await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/save',settings:payload,scope});
       if(scope==='times'){this.settings.times=payload.times}else if(scope==='devices'){this.settings.devices=payload.devices}else this.settings=payload;
-      this.error='';this._notice='';this._dirty=false;alert('Gespeichert');
+      this.error='';this._notice='';this._dirty=false;this._modeDraft=false;alert('Gespeichert');
+      if(this._view()==='overview')this.render();
       if(this._view()!=='configuration')await this._refreshActions();
     }catch(e){this.error=String(e.message||e);this.render()}
     finally{button.disabled=false}
@@ -210,7 +213,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     const panel=this._root?.querySelector('.engine-status');if(!panel)return;
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/engine'});
-      if(data.model_version!=='0.10.0')throw new Error('Backend v0.10.0 fehlt.');
+      if(data.model_version!=='0.10.1')throw new Error('Backend v0.10.1 fehlt.');
       this._engineData=data;this._showDeviceStates();
       panel.replaceChildren(this._el('h3',{text:'⚡ Automatik'}),this._el('p',{className:'status-banner',text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
       const help=this._el('details',{className:'technical-details'});help.append(this._el('summary',{text:'Hinweise zur Automatik'}));
@@ -273,7 +276,14 @@ class WeihnachtszentraleCard extends HTMLElement {
   _renderOverview(card){
     const controls=this._el('div',{className:'overview-controls'});
     const mode=this._el('section',{className:'section-entry'});
-    mode.append(this._el('h3',{text:'🎄 Weihnachtsmodus'}),this._field('Betrieb',this._select([['off','Aus'],['reduced','Reduziert'],['full','Vollbetrieb']],this.settings.season,v=>{this.settings.season=v;this._refreshActions()})));
+    mode.append(this._el('h3',{text:'🎄 Weihnachtsmodus'}));
+    const modes=this._el('div',{className:'mode-buttons'});modes.setAttribute?.('role','group');modes.setAttribute?.('aria-label','Weihnachtsmodus');
+    for(const [value,text] of [['off','Aus'],['reduced','Reduziert'],['full','Vollbetrieb']]){
+      const selected=value===this.settings.season,button=this._el('button',{text,className:selected?'primary':''});
+      button.setAttribute?.('aria-pressed',String(selected));
+      button.addEventListener('click',()=>{if(value===this.settings.season)return;this.settings.season=value;this._dirty=true;this._modeDraft=true;this._invalidatePreview();this.render();this._refreshActions()});modes.append(button);
+    }mode.append(modes);
+    if(this._modeDraft)mode.append(this._el('p',{className:'small',text:'Auswahl noch nicht gespeichert.'}));
     const save=this._el('button',{text:'Modus speichern',className:'primary'});save.addEventListener('click',()=>this._saveSettings(save));
     mode.append(this._el('div',{className:'actions'},[save]));
     controls.append(mode,this._el('section',{className:'engine-status'}));card.append(controls);this._refreshEngine();
@@ -368,7 +378,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     this._tilePending.add(entityId);delete this._tileErrors[entityId];this._showDeviceStates();
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/light',entity_id:entityId,on});
-      if(data.model_version!=='0.10.0')throw new Error('Passendes Backend für die Lichtkacheln fehlt.');
+      if(data.model_version!=='0.10.1')throw new Error('Passendes Backend für die Lichtkacheln fehlt.');
       this._engineData=data;await this._refreshEngine();
     }catch(e){this._tileErrors[entityId]=String(e.message||e)}
     finally{this._tilePending.delete(entityId);this._showDeviceStates()}
@@ -422,7 +432,7 @@ class WeihnachtszentraleCard extends HTMLElement {
       }
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/actions',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._actionRequest)return;
-      if(result.model_version!=='0.10.0')throw new Error('Backend v0.10.0 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.10.1')throw new Error('Backend v0.10.1 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this._actions=result;this._showActions(panel);
     }catch(e){if(request===this._actionRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
   }
@@ -453,6 +463,7 @@ class WeihnachtszentraleCard extends HTMLElement {
   }
   render() {
     if(!this._root)return;
+    this._renderedAdmin=this._canManageDevices();
     this._root.innerHTML=`<style>
       :host{display:block;width:100%;min-width:0;max-width:none;box-sizing:border-box;color:var(--primary-text-color);container-type:inline-size;--wz-green:#287d46;--wz-line:#48a064;accent-color:var(--wz-green)}
       *,*::before,*::after{box-sizing:border-box}
@@ -485,6 +496,7 @@ class WeihnachtszentraleCard extends HTMLElement {
       @container (min-width:700px){.light-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
       @container (min-width:1000px){.light-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
       @container (min-width:1250px){.light-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}}
+      .mode-buttons{display:flex;flex-wrap:wrap;gap:8px}.mode-buttons>button{flex:1;min-height:44px}
       .overview-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
       .overview-controls>.section-entry,.overview-controls>.engine-status{margin:12px 0}
       .status-banner{font-weight:600}.status-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;padding:14px 0;border-bottom:1px solid var(--divider-color)}
@@ -511,7 +523,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     </style>`;
     const card=this._el('ha-card');this._root.append(card);
     const titles={overview:'Übersicht',configuration:'Konfiguration',actions:'Kommende Aktionen'};
-    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.10.0 – '+titles[this._view()]}));
+    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.10.1 – '+titles[this._view()]}));
     if(this.error)card.append(this._el('p',{className:'error',text:this.error}));
     if(!this.settings)return;
     if(this._view()==='overview'){this._renderOverview(card);return}
@@ -560,9 +572,10 @@ class WeihnachtszentraleCard extends HTMLElement {
       noFeedback.addEventListener('change',()=>{d.no_feedback=noFeedback.checked});
       grid.append(this._field('Keine Zustandsrückmeldung (z. B. 433 MHz)',noFeedback));box.append(grid);
       this._extraSettings(d,box);
-      const rm=this._el('button',{text:'Entfernen'});rm.addEventListener('click',()=>{this._dirty=true;this._invalidatePreview();this.settings.devices=this.settings.devices.filter(x=>x.id!==d.id);this.render()});box.append(rm);card.append(box);
+      if(this._canManageDevices()){const rm=this._el('button',{text:'Entfernen'});rm.addEventListener('click',()=>{this._dirty=true;this._invalidatePreview();this.settings.devices=this.settings.devices.filter(x=>x.id!==d.id);this.render()});box.append(rm);}card.append(box);
     }
-    this._devicePicker(card);
+    if(this._canManageDevices())this._devicePicker(card);
+    else card.append(this._el('p',{className:'small',text:'Lichter hinzufügen und entfernen können nur Administratoren.'}));
     }
     const actions=this._el('div',{className:'actions'});const save=this._el('button',{text:section==='times'?'Zeiten speichern':'Geräteeinstellungen speichern',className:'primary'});const reload=this._el('button',{text:'Neu laden'});
     save.addEventListener('click',()=>this._saveSettings(save));

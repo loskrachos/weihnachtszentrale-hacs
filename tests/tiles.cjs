@@ -9,11 +9,11 @@ class Element {
  set innerHTML(v){this.children=[]}
 }
 const all=(e,p)=>[...(p(e)?[e]:[]),...e.children.flatMap(c=>all(c,p))];let Card;
-vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0100.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{},crypto:{},alert:()=>{}});
+vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0101.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{},crypto:{},alert:()=>{}});
 (async()=>{
  const c=new Card();c.config={view:'overview'};c._root=new Element('shadow');
  c.settings={season:'full',devices:[{entity_id:'light.tree',name:'Baum',enabled:true},{entity_id:'switch.rf',name:'Funkstern',no_feedback:true,enabled:false},{entity_id:'light.missing',name:'Fehlend',enabled:true}]};
- let data={model_version:'0.10.0',enabled:true,last_commands:{},covers:{},history:[],errors:{}};let sent=[],finish;
+ let data={model_version:'0.10.1',enabled:true,last_commands:{},covers:{},history:[],errors:{}};let sent=[],finish;
  c._hass={states:{'light.tree':{entity_id:'light.tree',state:'on',attributes:{icon:'mdi:pine-tree'}},'switch.rf':{entity_id:'switch.rf',state:'off',attributes:{}}},entities:{'light.tree':{icon:'mdi:string-lights'}},connection:{sendMessagePromise:async m=>{if(m.type==='weihnachtszentrale/light'){sent.push(m);return new Promise(r=>finish=r)}return data}}};
  c.render();await c._refreshEngine();
  const tiles=()=>all(c._root,e=>e.tag==='section'&&e.className?.startsWith('light-tile'));

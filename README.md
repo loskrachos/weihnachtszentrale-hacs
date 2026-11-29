@@ -1,6 +1,6 @@
 # Weihnachtszentrale
 
-Home Assistant Christmas lighting control with optional evening cover coordination. Current release: [v0.10.0](https://github.com/loskrachos/weihnachtszentrale-hacs/releases/tag/v0.10.0).
+Home Assistant Christmas lighting control with optional evening cover coordination. Current release: [v0.10.1](https://github.com/loskrachos/weihnachtszentrale-hacs/releases/tag/v0.10.1).
 
 Configure participants, morning/evening schedules, reduced/full seasons and opt-in light properties through the dashboard. The backend runs without an open dashboard. Configuration has separate Times and Devices pages; the interface is currently German.
 

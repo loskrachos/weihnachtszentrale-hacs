@@ -9,7 +9,7 @@ class Element {
 }
 const all=(e,p)=>[...(p(e)?[e]:[]),...e.children.flatMap(c=>all(c,p))];
 let Card;const stored=new Map(),messages=[];
-vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0100.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)}},crypto:{randomUUID:()=> 'new-id'}});
+vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0101.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)}},crypto:{randomUUID:()=> 'new-id'}});
 (async()=>{
  const c=new Card();c.config={view:'configuration'};c._section='devices';c._root=new Element('shadow');
  c.settings={devices:[{id:'old',entity_id:'light.existing',enabled:true,profile:'both',season:'both',cover:''}]};
@@ -19,7 +19,7 @@ vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtsze
   'config/entity_registry/list':[{entity_id:'light.direct',labels:['winter']},{entity_id:'switch.inherited',device_id:'dev',labels:[]},{entity_id:'light.other',labels:['other']},{entity_id:'sensor.ignore',labels:['winter']}],
   'config/device_registry/list':[{id:'dev',labels:['winter']}]
  };
- c._hass={states:Object.fromEntries(['light.existing','light.direct','switch.inherited','light.other','switch.unregistered','sensor.ignore'].map(id=>[id,{attributes:{}}])),connection:{sendMessagePromise:async m=>{messages.push(m);return responses[m.type]}}};
+ c._hass={user:{is_admin:true},states:Object.fromEntries(['light.existing','light.direct','switch.inherited','light.other','switch.unregistered','sensor.ignore'].map(id=>[id,{attributes:{}}])),connection:{sendMessagePromise:async m=>{messages.push(m);return responses[m.type]}}};
  // Registry load and filter changes are read-only and preserve existing participants.
  await c._loadLabelRegistry();c._setLabelFilter('winter');
  assert.deepEqual(Array.from(c._deviceChoices()),['light.direct','switch.inherited']);
