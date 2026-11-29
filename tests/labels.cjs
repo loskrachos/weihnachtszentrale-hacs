@@ -9,7 +9,7 @@ class Element {
 }
 const all=(e,p)=>[...(p(e)?[e]:[]),...e.children.flatMap(c=>all(c,p))];
 let Card;const stored=new Map(),messages=[];
-vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v093.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)}},crypto:{randomUUID:()=> 'new-id'}});
+vm.runInNewContext(fs.readFileSync(__dirname+'/../custom_components/weihnachtszentrale/frontend/weihnachtszentrale-card-v0100.js','utf8'),{HTMLElement:Element,document:{createElement:t=>new Element(t)},customElements:{define:(n,c)=>Card=c},window:{localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)}},crypto:{randomUUID:()=> 'new-id'}});
 (async()=>{
  const c=new Card();c.config={view:'configuration'};c._section='devices';c._root=new Element('shadow');
  c.settings={devices:[{id:'old',entity_id:'light.existing',enabled:true,profile:'both',season:'both',cover:''}]};

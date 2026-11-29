@@ -62,6 +62,12 @@ class CoverCoordinator:
             if (d['cover'] != cover or not d['enabled']
                 or (settings['season'] == 'reduced' and d['season'] != 'both')):
                 continue
+            if d.get('no_feedback', False):
+                last = self.engine.state.get('last_commands', {}).get(d['entity_id'], {})
+                if last.get('action') in ('on', 'off'):
+                    if last['action'] == 'on':
+                        result.append(d['entity_id'])
+                    continue
             state = self.hass.states.get(d['entity_id'])
             if state is not None and state.state == 'off':
                 continue

@@ -1,4 +1,4 @@
-/* v0.9.3: configurable backend light control; no device IDs embedded. */
+/* v0.10.0: configurable backend light control; no device IDs embedded. */
 class WeihnachtszentraleCard extends HTMLElement {
   setConfig(config) {
     this.config=config||{};
@@ -67,7 +67,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     try {
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/preview',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._previewRequest)return;
-      if(result.model_version!=='0.9.3')throw new Error('Backend v0.9.3 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.10.0')throw new Error('Backend v0.10.0 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this.preview=result;this._showPreview(panel);
     } catch(e) {
       if(request===this._previewRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}));
@@ -210,9 +210,11 @@ class WeihnachtszentraleCard extends HTMLElement {
     const panel=this._root?.querySelector('.engine-status');if(!panel)return;
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/engine'});
-      if(data.model_version!=='0.9.3')throw new Error('Backend v0.9.3 fehlt.');
-      panel.replaceChildren(this._el('p',{text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
-      panel.append(this._el('p',{className:'small',text:'Aktivieren wendet den gespeicherten Zeitplan sofort auf alle Geräte mit aktiver Teilnahme an. Pausieren stoppt die Automatik und lässt die Lichter unverändert. Modus Aus schaltet bei aktiver Automatik die teilnehmenden Lichter aus.'}));
+      if(data.model_version!=='0.10.0')throw new Error('Backend v0.10.0 fehlt.');
+      this._engineData=data;this._showDeviceStates();
+      panel.replaceChildren(this._el('h3',{text:'⚡ Automatik'}),this._el('p',{className:'status-banner',text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
+      const help=this._el('details',{className:'technical-details'});help.append(this._el('summary',{text:'Hinweise zur Automatik'}));
+      help.append(this._el('p',{className:'small',text:'Aktivieren wendet den gespeicherten Zeitplan sofort auf alle Geräte mit aktiver Teilnahme an. Pausieren stoppt die Automatik und lässt die Lichter unverändert. Modus Aus schaltet bei aktiver Automatik die teilnehmenden Lichter aus.'}));
       const button=this._el('button',{text:data.enabled?'Automatik pausieren':'Automatik aktivieren',className:'primary'});
       button.addEventListener('click',async()=>{
         button.disabled=true;
@@ -221,7 +223,9 @@ class WeihnachtszentraleCard extends HTMLElement {
         finally{button.disabled=false}
       });panel.append(button);
       for(const [entity,error] of Object.entries(data.errors||{}))panel.append(this._el('p',{className:'error',text:entity+': '+error}));
-      panel.append(this._el('p',{className:'small',text:(data.covers?.enabled?'Rollladenkoordination aktiv. ':'Rollladenkoordination deaktiviert. ')+'Rollladensperre: nur abendliche Schließanforderungen über Weihnachtszentrale; morgens keine Änderung. „Keiner“ deaktiviert die Zuordnung. Pausierte Automatik hält neue automatische Schließanforderungen nicht zurück.'}));
+      panel.append(this._el('p',{className:'small',text:data.covers?.enabled?'🏠 Rollladenkoordination aktiv':'🏠 Rollladenkoordination deaktiviert'}));
+      help.append(this._el('p',{className:'small',text:(data.covers?.enabled?'Rollladenkoordination aktiv. ':'Rollladenkoordination deaktiviert. ')+'Rollladensperre: nur abendliche Schließanforderungen über Weihnachtszentrale; morgens keine Änderung. „Keiner“ deaktiviert die Zuordnung. Pausierte Automatik hält neue automatische Schließanforderungen nicht zurück.'}));
+      panel.append(help);
       if(data.covers?.pending?.length){
         panel.append(this._el('h3',{text:'Ausstehende Rollladenfahrten'}));
         for(const item of data.covers.pending){
@@ -267,16 +271,17 @@ class WeihnachtszentraleCard extends HTMLElement {
     }catch(e){panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
   }
   _renderOverview(card){
-    card.append(this._el('p',{className:'small',text:'Automatische Lichtsteuerung nach gespeicherten Einstellungen. Abendliche Rollladensperre nur über angebundene Schließaktionen. Partymodus ist noch nicht aktiv.'}));
-    card.append(this._el('div',{className:'engine-status'}));
-    this._refreshEngine();
-    card.append(this._field('Weihnachtsmodus',this._select([['off','Aus'],['reduced','Reduziert'],['full','Vollbetrieb']],this.settings.season,v=>{this.settings.season=v;this._refreshActions()})));
-    const save=this._el('button',{text:'Modus speichern',className:'primary'});save.addEventListener('click',()=>this._saveSettings(save));card.append(save);
-    card.append(this._el('h3',{text:'Aktuelle Gerätestände'}));const states=this._el('div',{className:'device-states'});card.append(states);this._showDeviceStates();
-    card.append(this._el('h3',{text:'Nächste vier Aktionen'}));
-    const panel=this._el('div',{className:'action-list'});card.append(panel);
-    this._actionControls(card);
-
+    const controls=this._el('div',{className:'overview-controls'});
+    const mode=this._el('section',{className:'section-entry'});
+    mode.append(this._el('h3',{text:'🎄 Weihnachtsmodus'}),this._field('Betrieb',this._select([['off','Aus'],['reduced','Reduziert'],['full','Vollbetrieb']],this.settings.season,v=>{this.settings.season=v;this._refreshActions()})));
+    const save=this._el('button',{text:'Modus speichern',className:'primary'});save.addEventListener('click',()=>this._saveSettings(save));
+    mode.append(this._el('div',{className:'actions'},[save]));
+    controls.append(mode,this._el('section',{className:'engine-status'}));card.append(controls);this._refreshEngine();
+    const deviceGroup=this._el('section',{className:'section-entry'});
+    deviceGroup.append(this._el('h3',{text:'💡 Aktuelle Gerätestände'}));
+    const states=this._el('div',{className:'device-states'});deviceGroup.append(states);card.append(deviceGroup);this._showDeviceStates();
+    card.append(this._el('h3',{text:'🕒 Nächste vier Aktionen'}));
+    const panel=this._el('div',{className:'action-list'});card.append(panel);this._actionControls(card);
   }
   _lightCapabilities(entityId){
     if(!entityId.startsWith('light.'))return {};
@@ -349,21 +354,56 @@ class WeihnachtszentraleCard extends HTMLElement {
     table.append(this._el('p',{className:'small',text:'Wirksame Lichtwerte ändern sich erst mit „Geräteeinstellungen speichern“. Das gilt auch beim Entfernen eines Zusatzfelds.'}));box.append(table);
   }
   _renderActionsPage(card){
-    card.append(this._el('p',{className:'small',text:'Zeitplan der kommenden 24 Stunden. Die Liste bestätigt keine ausgeführten Schaltbefehle; Automatikstatus auf der Übersicht beachten.'}));
+    const intro=this._el('section',{className:'section-entry'});
+    intro.append(this._el('h3',{text:'🗓 Zeitplan · nächste 24 Stunden'}),this._el('p',{className:'small',text:'Geplante Schaltungen nach gespeicherten Regeln. Ausgeführte Befehle und Automatikstatus stehen auf der Übersicht.'}));card.append(intro);
     card.append(this._el('div',{className:'action-list'}));this._actionControls(card);
   }
   _actionControls(card){
-    const refresh=this._el('button',{text:'Aktionen aktualisieren'});refresh.addEventListener('click',()=>this._refreshActions());card.append(refresh);
-    const reload=this._el('button',{text:'Gespeicherte Einstellungen neu laden'});reload.addEventListener('click',()=>this._load());card.append(reload);
+    const refresh=this._el('button',{text:'Aktionen aktualisieren'});refresh.addEventListener('click',()=>this._refreshActions());const controls=this._el('div',{className:'actions'});controls.append(refresh);
+    const reload=this._el('button',{text:'Gespeicherte Einstellungen neu laden'});reload.addEventListener('click',()=>this._load());controls.append(reload);card.append(controls);
+  }
+  async _setLight(entityId,on){
+    this._tilePending=this._tilePending||new Set();this._tileErrors=this._tileErrors||{};
+    if(this._tilePending.has(entityId))return;
+    this._tilePending.add(entityId);delete this._tileErrors[entityId];this._showDeviceStates();
+    try{
+      const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/light',entity_id:entityId,on});
+      if(data.model_version!=='0.10.0')throw new Error('Passendes Backend für die Lichtkacheln fehlt.');
+      this._engineData=data;await this._refreshEngine();
+    }catch(e){this._tileErrors[entityId]=String(e.message||e)}
+    finally{this._tilePending.delete(entityId);this._showDeviceStates()}
   }
   _showDeviceStates(){
     const panel=this._root?.querySelector('.device-states');if(!panel||!this.settings)return;
     panel.replaceChildren();
     if(!this.settings.devices.length)panel.append(this._el('p',{text:'Noch keine Dekoelemente eingerichtet.'}));
-    const names={on:'An',off:'Aus',unavailable:'Nicht erreichbar',unknown:'Unbekannt'};
+    const tiles=this._el('div',{className:'light-tiles'});panel.append(tiles);
     for(const d of this.settings.devices){
-      const state=this._hass.states[d.entity_id];
-      panel.append(this._el('p',{text:(d.name||d.entity_id)+': '+(d.no_feedback&&state&&state.state!=='unavailable'?'Ohne Zustandsrückmeldung – tatsächlicher Zustand unbekannt':(state?(names[state.state]||state.state):'Entität nicht vorhanden'))+' · '+d.entity_id}));
+      const actual=this._hass.states[d.entity_id],last=this._engineData?.last_commands?.[d.entity_id];
+      const noFeedback=d.no_feedback===true,unavailable=!actual||actual.state==='unavailable';
+      const value=unavailable?'unavailable':noFeedback?(last?.action||'unknown'):actual.state;
+      const known=['on','off'].includes(value),pending=this._tilePending?.has(d.entity_id);
+      const tile=this._el('section',{className:'light-tile tile-'+(known?value:'unknown')});
+      const icon=this._el('ha-state-icon',{className:'tile-icon',stateObj:actual||{entity_id:d.entity_id,state:'unavailable',attributes:{}},stateValue:known?value:undefined});
+      const override=this._hass.entities?.[d.entity_id]?.icon||actual?.attributes?.icon;if(override)icon.icon=override;
+      icon.setAttribute?.('aria-hidden','true');
+      const heading=this._el('div',{className:'tile-heading'},[icon,this._el('strong',{text:d.name||d.entity_id})]);tile.append(heading);
+      const label=known?(value==='on'?'Ein':'Aus'):(unavailable?'Nicht erreichbar':'Unbekannt');
+      tile.append(this._el('span',{className:'state-badge',text:label+(noFeedback&&known?' · angenommen':'')}));
+      if(noFeedback)tile.append(this._el('p',{className:'small',text:'Ohne Rückmeldung'+(!known&&!unavailable?' · noch kein Befehl':'')}));
+      if(!d.enabled)tile.append(this._el('p',{className:'small',text:'Automatische Teilnahme deaktiviert'}));
+      const controls=this._el('div',{className:'tile-controls'});
+      for(const [on,text] of [[true,'Ein'],[false,'Aus']]){
+        const button=this._el('button',{text,disabled:unavailable||!!pending,className:on?'tile-on-button':'tile-off-button'});
+        button.setAttribute?.('aria-label',(d.name||d.entity_id)+(on?' einschalten':' ausschalten'));
+        button.addEventListener('click',()=>this._setLight(d.entity_id,on));controls.append(button);
+      }tile.append(controls);
+      if(pending)tile.append(this._el('p',{className:'small',text:'Wird geschaltet …'}));
+      if(this._tileErrors?.[d.entity_id]){const error=this._el('p',{className:'error',text:this._tileErrors[d.entity_id]});error.setAttribute?.('role','alert');tile.append(error)}
+      const details=this._el('details',{className:'technical-details'});details.append(this._el('summary',{text:'Technische Details'}),this._el('p',{className:'small',text:d.entity_id}));
+      if(noFeedback)details.append(this._el('p',{className:'small',text:'Ohne Zustandsrückmeldung · tatsächlicher Zustand unbestätigt.'}));
+      if(last)details.append(this._el('p',{className:'small',text:'Letzter übergebener Befehl: '+(last.action==='on'?'Ein':'Aus')+' · '+new Date(last.at).toLocaleString('de-DE',{timeZone:this._hass.config?.time_zone||'Europe/Berlin'})+' · '+(last.source==='manual'?'Kachelbedienung':'Automatik')+(noFeedback?' · tatsächlicher Zustand unbestätigt':'')}));
+      tile.append(details);tiles.append(tile);
     }
   }
   async _refreshActions(){
@@ -382,7 +422,7 @@ class WeihnachtszentraleCard extends HTMLElement {
       }
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/actions',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._actionRequest)return;
-      if(result.model_version!=='0.9.3')throw new Error('Backend v0.9.3 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.10.0')throw new Error('Backend v0.10.0 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this._actions=result;this._showActions(panel);
     }catch(e){if(request===this._actionRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
   }
@@ -394,12 +434,19 @@ class WeihnachtszentraleCard extends HTMLElement {
     const groups=this._view()==='overview'?data.actions.slice(0,4):data.actions;
     if(!groups.length)panel.append(this._el('p',{text:'Keine weiteren Aktionen geplant'}));
     for(const group of groups){
-      const box=this._el('div',{className:'entry'});box.append(this._el('strong',{text:format.format(new Date(group.at))}));
+      const box=this._el('div',{className:'entry'});box.append(this._el('strong',{className:'action-time',text:'🕒 '+format.format(new Date(group.at))}));
       for(const key of ['on','off'])if(group[key]?.length){
-        box.append(this._el('p',{text:(key==='on'?'Einschalten: ':'Ausschalten: ')+group[key].map(d=>(d.name||d.entity_id)+' ('+d.entity_id+')').join(', ')}));
-        const covers=[...new Set(group[key].map(d=>d.cover).filter(Boolean))];
-        if(covers.length)box.append(this._el('p',{className:'small',text:'Rollladenbezug: '+covers.join(', ')+' – Sperre nur bei angebundener Schließautomation.'}));
+        const row=this._el('div',{className:'action-row'});
+        row.append(this._el('span',{className:'action-badge',text:key==='on'?'💡 Einschalten':'⏻ Ausschalten'}));
+        const list=this._el('ul',{className:'action-devices'});
+        for(const d of group[key])list.append(this._el('li',{text:d.name||d.entity_id}));row.append(list);box.append(row);
       }
+      const details=this._el('details',{className:'technical-details'});details.append(this._el('summary',{text:'Technische Details'}));
+      for(const key of ['on','off'])if(group[key]?.length){
+        details.append(this._el('p',{className:'small',text:(key==='on'?'Einschalten: ':'Ausschalten: ')+group[key].map(d=>d.entity_id).join(', ')}));
+        const covers=[...new Set(group[key].map(d=>d.cover).filter(Boolean))];
+        if(covers.length)details.append(this._el('p',{className:'small',text:'Rollladenbezug: '+covers.join(', ')+' – Sperre nur bei angebundener Schließautomation.'}));
+      }box.append(details);
       panel.append(box);
     }
     for(const warning of data.warnings||[])panel.append(this._el('p',{className:'error',text:warning.replace('morning:','Morgens:').replace('evening:','Abends:')}));
@@ -424,10 +471,31 @@ class WeihnachtszentraleCard extends HTMLElement {
       label>select,label>input:not([type="checkbox"]){display:block;width:100%}
       input[type="checkbox"]{align-self:flex-start;width:auto}
       .entry{min-width:0;border:1px solid var(--divider-color);padding:12px;border-radius:10px;margin:8px 0;overflow-wrap:anywhere}
-      .device-entry,.section-entry,.cover-options{min-width:0;border-radius:10px;overflow-wrap:anywhere;border:2px solid var(--secondary-text-color);border-inline-start:5px solid var(--wz-line);background:var(--secondary-background-color,var(--card-background-color));padding:16px;margin:22px 0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+      .device-entry,.section-entry,.cover-options,.engine-status,.action-list>.entry{min-width:0;border-radius:10px;overflow-wrap:anywhere;border:2px solid var(--secondary-text-color);border-inline-start:5px solid var(--wz-line);background:var(--secondary-background-color,var(--card-background-color));padding:16px;margin:22px 0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
       .device-entry>strong,.section-entry>strong{display:block;font-size:1.05rem;padding-bottom:8px}
       .device-entry .device-section,.device-entry .settings-table{border-top:1px solid var(--divider-color)}
-      .times>.entry{margin:0}.section-entry>h3,.cover-options>h3{margin-top:0}
+      .light-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+      .light-tile{display:flex;flex-direction:column;--tile-color:var(--secondary-text-color);border:2px solid var(--tile-color);border-radius:10px;padding:12px;min-width:0;background:var(--card-background-color)}
+      .tile-on{--tile-color:#49a76c}.tile-off{--tile-color:#d56767}.tile-unknown{--tile-color:var(--secondary-text-color)}
+      .tile-heading{display:flex;align-items:center;gap:8px;min-height:36px;margin-bottom:8px}.tile-heading>strong{overflow-wrap:anywhere;font-size:.92rem}
+      .tile-icon{color:var(--tile-color);--mdc-icon-size:26px;flex:none}.light-tile .state-badge{border-color:var(--tile-color);font-weight:600}
+      .tile-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:auto;padding-top:10px}.tile-controls>button{min-height:44px;padding:6px;font-size:.85rem}.light-tile>.small{margin:8px 0;font-size:.75rem}.tile-on-button{border-color:#49a76c}.tile-off-button{border-color:#d56767}
+      .light-tile .technical-details{border-top:1px solid var(--divider-color);padding-top:12px}
+      @container (max-width:379px){.light-tiles{grid-template-columns:minmax(0,1fr)}}
+      @container (min-width:700px){.light-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @container (min-width:1000px){.light-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+      @container (min-width:1250px){.light-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}}
+      .overview-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+      .overview-controls>.section-entry,.overview-controls>.engine-status{margin:12px 0}
+      .status-banner{font-weight:600}.status-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;padding:14px 0;border-bottom:1px solid var(--divider-color)}
+      .status-row:last-child{border-bottom:0}.status-row>.technical-details{grid-column:1/-1}
+      .state-badge,.action-badge{display:inline-block;background:var(--card-background-color);border:1px solid var(--wz-line);border-radius:8px;padding:5px 10px;font-size:.85rem}.state-error{border-color:var(--error-color);color:var(--error-color)}
+      .technical-details{margin-top:10px}.technical-details summary{font-size:.8rem;color:var(--secondary-text-color);cursor:pointer}.technical-details summary:focus-visible{outline:2px solid var(--wz-line)}
+      .action-time{display:block;font-size:1.05rem}.action-row{display:grid;grid-template-columns:minmax(130px,160px) minmax(0,1fr);gap:12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--divider-color)}
+      .action-devices{margin:0;padding-left:20px}.action-devices>li{padding:3px 0}.action-list>.entry{margin:16px 0}
+      @container (min-width:800px){.overview-controls{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+      @container (max-width:599px){.status-row,.action-row{grid-template-columns:minmax(0,1fr)}.state-badge,.action-badge{justify-self:start}}
+      .times>.entry{margin:0}.section-entry>h3,.cover-options>h3,.engine-status>h3{margin-top:0}
       .entry label{margin-top:8px}
       .entry button{margin-top:10px}
       .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0;margin-top:15px}
@@ -443,7 +511,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     </style>`;
     const card=this._el('ha-card');this._root.append(card);
     const titles={overview:'Übersicht',configuration:'Konfiguration',actions:'Kommende Aktionen'};
-    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.9.3 – '+titles[this._view()]}));
+    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.10.0 – '+titles[this._view()]}));
     if(this.error)card.append(this._el('p',{className:'error',text:this.error}));
     if(!this.settings)return;
     if(this._view()==='overview'){this._renderOverview(card);return}

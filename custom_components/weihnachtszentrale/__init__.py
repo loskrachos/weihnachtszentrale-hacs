@@ -106,6 +106,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     websocket_api.async_register_command(hass, ws_actions)
     websocket_api.async_register_command(hass, ws_engine)
     websocket_api.async_register_command(hass, ws_enable)
+    websocket_api.async_register_command(hass, ws_light)
     websocket_api.async_register_command(hass, ws_cover_options)
     async_setup_services(hass)
     return True
@@ -267,6 +268,23 @@ async def ws_cover_options(hass, connection, msg):
             connection.send_error(msg['id'], 'invalid_settings', str(exc))
             return
     connection.send_result(msg['id'], {'options': deepcopy(runtime['covers'].options)})
+
+
+@websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/light',
+                                vol.Required('entity_id'): str, vol.Required('on'): bool})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_light(hass, connection, msg):
+    runtime = hass.data.get(DOMAIN)
+    if runtime is None:
+        connection.send_error(msg['id'], 'not_loaded', 'Integration not configured')
+        return
+    try:
+        result = await runtime['engine'].manual(msg['entity_id'], msg['on'])
+    except Exception as exc:
+        connection.send_error(msg['id'], 'command_failed', str(exc))
+        return
+    connection.send_result(msg['id'], result)
 
 
 @websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/enable', vol.Required('enabled'): bool})

@@ -67,7 +67,52 @@ class LightEngine:
     def status(self):
         return {'enabled': self.state['enabled'], 'errors': deepcopy(self.errors),
                 'history': deepcopy(self.history), 'last_checked': self.last_checked,
-                'model_version': '0.9.3', 'covers': self.covers.status() if self.covers else {}}
+                'last_commands': deepcopy({k:v for k,v in self.state.get('last_commands', {}).items() if k in {d['entity_id'] for d in self.settings()['devices']}}),
+                'model_version': '0.10.0', 'covers': self.covers.status() if self.covers else {}}
+
+    def _record_command(self, entity_id, desired, source, now):
+        self.state.setdefault('last_commands', {})[entity_id] = {
+            'action': desired, 'at': now.isoformat(), 'source': source}
+        self.history.append({'at': now.isoformat(), 'entity_id': entity_id,
+                             'action': desired, 'source': source,
+                             'result': 'Befehl übergeben (keine Zustandsbestätigung)'})
+        self.history = self.history[-20:]
+
+    async def manual(self, entity_id, on):
+        """Explicit tile command, serialized with saves/timer and persisted once."""
+        async with self.lock:
+            if self.stopped:
+                raise ValueError('Integration wird beendet.')
+            if type(on) is not bool:
+                raise ValueError('Ungültiger Schaltzustand.')
+            settings = self.settings()
+            device = next((d for d in settings['devices'] if d['entity_id'] == entity_id), None)
+            if device is None or entity_id.split('.')[0] not in ('light', 'switch'):
+                raise ValueError('Dieses Gerät ist kein eingerichteter Teilnehmer.')
+            actual = self.hass.states.get(entity_id)
+            if actual is None or actual.state == 'unavailable':
+                raise ValueError('Gerät nicht erreichbar.')
+            now = self.now()
+            # Calculate before dispatch: a model error must not silently invalidate
+            # override bookkeeping after the physical command has already been sent.
+            plan = targets(settings, now, self.hass.config.time_zone, self.solar_event)
+            desired = 'on' if on else 'off'
+            options = supported_turn_on(device.get('turn_on', {}), entity_id, actual) if on else {}
+            await asyncio.wait_for(self.hass.services.async_call(
+                entity_id.split('.')[0], 'turn_' + desired,
+                {'entity_id': entity_id, **options}, blocking=True), timeout=20)
+            self._record_command(entity_id, desired, 'manual', now)
+            if entity_id in plan:
+                self.state['phases'][entity_id] = plan[entity_id]['token']
+            if on:
+                self.state.setdefault('off_releases', {}).pop(entity_id, None)
+            else:
+                self.state.setdefault('off_releases', {})[entity_id] = now.isoformat()
+            self.errors.pop(entity_id, None)
+            await self.store.async_save(self.state)
+            if self.covers:
+                await self.covers.process()
+            return self.status()
 
     async def enable(self, enabled):
         async with self.lock:
@@ -127,9 +172,7 @@ class LightEngine:
                     await asyncio.wait_for(self.hass.services.async_call(
                         entity_id.split('.')[0], 'turn_' + desired,
                         {'entity_id': entity_id, **options}, blocking=True), timeout=20)
-                    self.history.append({'at': now.isoformat(), 'entity_id': entity_id,
-                                         'action': desired, 'result': 'Befehl übergeben (keine Zustandsbestätigung)'})
-                    self.history = self.history[-20:]
+                    self._record_command(entity_id, desired, 'automation', now)
             except Exception as exc:
                 if desired == 'off':
                     self.state.setdefault('off_releases', {})[entity_id] = now.isoformat()

@@ -41,3 +41,7 @@ Issue #1: optional add-device label filter, matching entity or associated-device
 ## v0.9.3 configuration layout refinement
 
 Issue #9: independent Settings section for optional cover coordination; consistent bordered/background groups for time rules, preview and general settings; Christmas-green accents and focus indicators; aligned label controls with explicit reset. No engine changes. Local regression suite: 160 Python tests and five JS programs. Browser and deployment evidence is recorded separately in #9.
+
+## v0.10.0 overview/actions and compact control tiles
+
+User authorized publication on 2026-11-29. Includes the previous unreleased layout (#10) and light tiles (#11). Local validation: 168 Python tests and six JS regression programs; browser walkthrough with simulated devices confirmed explicit controls, red/green states and assumed-state labeling. No real device command was sent during local verification. Release/deployment evidence and physical acceptance are recorded in #10/#11. The app/glass makeover (#6) was discarded; label-filter live acceptance (#1) confirmed by the user. See LIGHT_TILES.md for behavior and limits.
