@@ -64,11 +64,16 @@ class LightEngine:
         if isinstance(saved, dict) and type(saved.get('enabled')) is bool and isinstance(saved.get('phases'), dict):
             self.state = saved
 
+    @property
+    def party_active(self):
+        return self.state.get('party_active') is True
+
     def status(self):
-        return {'enabled': self.state['enabled'], 'errors': deepcopy(self.errors),
+        return {'enabled': self.state['enabled'], 'party_active': self.party_active,
+                'pending_off': sorted(self.state.get('party_pending_off', {})), 'errors': deepcopy(self.errors),
                 'history': deepcopy(self.history), 'last_checked': self.last_checked,
                 'last_commands': deepcopy({k:v for k,v in self.state.get('last_commands', {}).items() if k in {d['entity_id'] for d in self.settings()['devices']}}),
-                'model_version': '0.10.1', 'covers': self.covers.status() if self.covers else {}}
+                'model_version': '0.11.0', 'covers': self.covers.status() if self.covers else {}}
 
     def _record_command(self, entity_id, desired, source, now):
         self.state.setdefault('last_commands', {})[entity_id] = {
@@ -108,6 +113,7 @@ class LightEngine:
                 self.state.setdefault('off_releases', {}).pop(entity_id, None)
             else:
                 self.state.setdefault('off_releases', {})[entity_id] = now.isoformat()
+                self.state.get('party_pending_off', {}).pop(entity_id, None)
             self.errors.pop(entity_id, None)
             await self.store.async_save(self.state)
             if self.covers:
@@ -126,6 +132,19 @@ class LightEngine:
             if enabled:
                 await self._tick()
 
+    async def set_party(self, active):
+        async with self.lock:
+            if active == self.party_active:
+                return
+            new_state = {**self.state, 'party_active': active}
+            await self.store.async_save(new_state)
+            self.state = new_state
+            if active:
+                if self.covers:
+                    await self.covers.process()
+            else:
+                await self._tick()
+
     async def tick(self, _now=None):
         if self.lock.locked():
             return  # Do not queue timer jobs while a device action/save is running.
@@ -138,7 +157,13 @@ class LightEngine:
             pass
 
     async def _tick(self):
-        if self.stopped or not self.state['enabled']:
+        if self.stopped:
+            return
+        enabled = self.state['enabled']
+        pending_off = self.state.setdefault('party_pending_off', {})
+        if not enabled and (self.party_active or not pending_off):
+            if self.covers and not self.party_active:
+                await self.covers.process(party_only=True)
             return
         now = self.now()
         self.last_checked = now.isoformat()
@@ -151,23 +176,33 @@ class LightEngine:
         self.errors.pop('_schedule', None)
         changed = False
         # Disabled/removed devices are released, never switched behind the user's back.
-        for entity_id in set(self.state['phases']) | (set(self.errors) - {'_schedule'}):
+        for entity_id in set(self.state['phases']) | set(pending_off) | (set(self.errors) - {'_schedule'}):
             if entity_id not in plan:
                 self.state['phases'].pop(entity_id, None)
+                pending_off.pop(entity_id, None)
                 self.errors.pop(entity_id, None)
                 changed = True
         for entity_id, target in plan.items():
             if self.stopped:
                 break
-            if self.state['phases'].get(entity_id) == target['token']:
+            scheduled = self.state['phases'].get(entity_id) != target['token']
+            queued = entity_id in pending_off
+            if self.party_active:
+                if scheduled and not target['on'] and not queued:
+                    pending_off[entity_id] = now.isoformat()
+                    changed = True
+                    queued = True
+                if queued:
+                    continue
+            if not queued and (not enabled or not scheduled):
                 continue
             actual = self.hass.states.get(entity_id)
             if actual is None or actual.state == 'unavailable' or (not target['no_feedback'] and actual.state == 'unknown'):
                 self.errors[entity_id] = 'Nicht erreichbar; erneuter Versuch alle 15 Sekunden.'
                 continue
-            desired = 'on' if target['on'] else 'off'
+            desired = 'on' if target['on'] and not queued else 'off'
             try:
-                options = supported_turn_on(target['turn_on'], entity_id, actual) if target['on'] else {}
+                options = supported_turn_on(target['turn_on'], entity_id, actual) if desired == 'on' else {}
                 if target['no_feedback'] or actual.state != desired or options:
                     await asyncio.wait_for(self.hass.services.async_call(
                         entity_id.split('.')[0], 'turn_' + desired,
@@ -187,9 +222,13 @@ class LightEngine:
             # A successful call is not proof of physical switching. Do not repeatedly
             # override a manual change or an actuator without reliable feedback.
             self.state['phases'][entity_id] = target['token']
+            pending_off.pop(entity_id, None)
             self.errors.pop(entity_id, None)
             changed = True
         if changed:
             await self.store.async_save(self.state)
         if self.covers:
-            await self.covers.process()
+            if enabled:
+                await self.covers.process()
+            else:
+                await self.covers.process(party_only=True)

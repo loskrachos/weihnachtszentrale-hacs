@@ -7,7 +7,7 @@ from .const import DOMAIN, SIGNAL_SETTINGS_CHANGED
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ChristmasModeActive(hass)])
+    async_add_entities([ChristmasModeActive(hass), PartyModeActive(hass)])
 
 
 class ChristmasModeActive(BinarySensorEntity):
@@ -41,3 +41,18 @@ class ChristmasModeActive(BinarySensorEntity):
     @callback
     def _settings_changed(self):
         self.async_write_ha_state()
+
+
+class PartyModeActive(ChristmasModeActive):
+    _attr_name = 'Weihnachtszentrale | Partymodus aktiv'
+    _attr_unique_id = 'weihnachtszentrale_party_active'
+    _attr_icon = 'mdi:party-popper'
+
+    @property
+    def is_on(self):
+        runtime = self.hass.data.get(DOMAIN)
+        return runtime['engine'].party_active if runtime else None
+
+    @property
+    def extra_state_attributes(self):
+        return {}

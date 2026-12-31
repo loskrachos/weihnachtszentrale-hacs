@@ -106,6 +106,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     websocket_api.async_register_command(hass, ws_actions)
     websocket_api.async_register_command(hass, ws_engine)
     websocket_api.async_register_command(hass, ws_enable)
+    websocket_api.async_register_command(hass, ws_party)
     websocket_api.async_register_command(hass, ws_light)
     websocket_api.async_register_command(hass, ws_cover_options)
     async_setup_services(hass)
@@ -297,6 +298,23 @@ async def ws_enable(hass, connection, msg):
         connection.send_error(msg['id'], 'not_loaded', 'Integration not configured')
         return
     await runtime['engine'].enable(msg['enabled'])
+    connection.send_result(msg['id'], runtime['engine'].status())
+
+
+@websocket_api.websocket_command({vol.Required('type'): 'weihnachtszentrale/party', vol.Required('active'): bool})
+@websocket_api.async_response
+async def ws_party(hass, connection, msg):
+    runtime = hass.data.get(DOMAIN)
+    if runtime is None:
+        connection.send_error(msg['id'], 'not_loaded', 'Integration not configured')
+        return
+    try:
+        await runtime['engine'].set_party(msg['active'])
+    except Exception as exc:
+        connection.send_error(msg['id'], 'command_failed', str(exc))
+        return
+    finally:
+        async_dispatcher_send(hass, SIGNAL_SETTINGS_CHANGED)
     connection.send_result(msg['id'], runtime['engine'].status())
 
 
