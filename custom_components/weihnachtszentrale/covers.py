@@ -80,9 +80,7 @@ class CoverCoordinator:
             result.append(d['entity_id'])
         return result
 
-    async def request(self, cover, position=0, safety_script='', source='Automation'):
-        """Caller and periodic engine share one lock; save before any movement."""
-        now = self.now()
+    def next_expiry(self, now):
         tz = ZoneInfo(self.hass.config.time_zone)
         local = now.astimezone(tz)
         # Only the evening automation is routed here. Opening is never automated
@@ -91,9 +89,14 @@ class CoverCoordinator:
         expires = datetime.combine(local.date(), time(hour, minute), tz)
         if expires <= local:
             expires = datetime.combine(local.date() + timedelta(days=1), time(hour, minute), tz)
+        return expires
+
+    async def request(self, cover, position=0, safety_script='', source='Automation'):
+        """Caller and periodic engine share one lock; save before any movement."""
+        now = self.now()
         actual = self.hass.states.get(cover)
         item = {'cover': cover, 'position': position, 'safety_script': safety_script,
-                'source': source, 'created_at': now.isoformat(), 'expires_at': expires.isoformat(),
+                'source': source, 'created_at': now.isoformat(), 'expires_at': self.next_expiry(now).isoformat(),
                 'initial_position': getattr(actual, 'attributes', {}).get('current_position'),
                 'status': 'waiting', 'message': '', 'blocked_by': []}
         self.pending[cover] = item
@@ -108,22 +111,39 @@ class CoverCoordinator:
         self.history = self.history[-10:]
         await self.save()
 
-    async def process(self, only=None, immediate=False):
+    async def process(self, only=None, immediate=False, party_only=False):
         now = self.now()
         for cover in list(self.pending):
             if only is not None and cover != only:
                 continue
             if self.engine.stopped:
                 return
-            if not self.options['enabled'] and not immediate:
+            item = self.pending[cover]
+            party_held = item.get('party_held', False)
+            party_released = item.get('party_released', False)
+            if party_only and not (party_held or party_released):
+                continue
+            expired = now.astimezone(UTC) >= datetime.fromisoformat(item['expires_at']).astimezone(UTC)
+            if self.engine.party_active and item['status'] == 'waiting' and (party_held or not expired):
+                if not party_held:
+                    item.update(party_held=True, message='Wartet auf Ende des Partymodus', blocked_by=[])
+                    await self.save()
+                continue
+            if not self.options['enabled'] and not immediate and not (party_held or party_released):
                 await self.cancel(cover, 'Rollladenkoordination deaktiviert; keine Fahrt')
                 continue
-            item = self.pending[cover]
-            if now.astimezone(UTC) >= datetime.fromisoformat(item['expires_at']).astimezone(UTC):
-                await self.cancel(cover, 'Abgelaufen; keine spätere Fahrt')
-                continue
+            if expired:
+                if not party_held or item['status'] != 'waiting':
+                    await self.cancel(cover, 'Abgelaufen; keine spätere Fahrt')
+                    continue
+                item['expires_at'] = self.next_expiry(now).isoformat()
             if item['status'] != 'waiting':
                 continue
+            if party_held:
+                # The normal expiry takes over again once the party releases the request.
+                item.pop('party_held')
+                item['party_released'] = True
+                await self.save()
             actual = self.hass.states.get(cover)
             current = getattr(actual, 'attributes', {}).get('current_position')
             # Only routed closes are held; opening is untouched. Pausing
@@ -132,7 +152,7 @@ class CoverCoordinator:
             if item['blocked_by']:
                 item['message'] = 'Wartet auf Licht-Aus'
                 continue
-            if not self.engine.state['enabled'] and not immediate:
+            if not self.engine.state['enabled'] and not immediate and not (party_held or party_released):
                 continue
             if actual is None or actual.state in ('unknown', 'unavailable'):
                 item['message'] = 'Rollladen nicht erreichbar; wartet bis zur Gültigkeitsgrenze'

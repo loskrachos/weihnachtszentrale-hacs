@@ -81,6 +81,51 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.at(17); await self.engine.enable(True); await self.engine.enable(False)
         self.at(23); await self.engine.tick(); self.assertEqual(len(self.calls),1)
         await self.engine.enable(True); self.assertEqual(self.calls[-1][1],'turn_off')
+    async def test_party_replays_off_after_restart_and_next_morning_start(self):
+        self.at(17)
+        await self.engine.enable(True)
+        await self.engine.set_party(True)
+        self.at(22)
+        await self.engine.tick()
+        self.assertEqual(self.engine.status()['pending_off'], ['light.tree'])
+        self.at(0, day=23)
+        self.engine = self.make()
+        await self.engine.load()
+        await self.engine.tick()
+        self.at(7, day=23)
+        await self.engine.tick()
+        self.assertTrue(self.engine.party_active)
+        self.assertEqual([call[1] for call in self.calls], ['turn_on'])
+        await self.engine.set_party(False)
+        await self.engine.tick()
+        self.assertEqual([call[1] for call in self.calls], ['turn_on', 'turn_off'])
+        self.assertFalse(self.engine.status()['pending_off'])
+
+    async def test_party_off_queue_retries_unavailable_even_after_pause(self):
+        self.at(17)
+        await self.engine.enable(True)
+        await self.engine.set_party(True)
+        self.at(22)
+        self.actual['light.tree'].state = 'unavailable'
+        await self.engine.tick()
+        await self.engine.enable(False)
+        await self.engine.set_party(False)
+        self.assertEqual(self.engine.status()['pending_off'], ['light.tree'])
+        self.actual['light.tree'].state = 'on'
+        await self.engine.tick()
+        self.assertEqual([call[1] for call in self.calls], ['turn_on', 'turn_off'])
+        self.assertFalse(self.engine.status()['pending_off'])
+
+    async def test_manual_off_clears_queued_party_off(self):
+        self.at(17)
+        await self.engine.enable(True)
+        await self.engine.set_party(True)
+        self.at(22)
+        await self.engine.tick()
+        await self.engine.manual('light.tree', False)
+        await self.engine.set_party(False)
+        self.assertEqual([call[1] for call in self.calls], ['turn_on', 'turn_off'])
+
     async def test_no_feedback_unknown_sends_once_and_survives_restart(self):
         self.config['devices'][0]['no_feedback']=True
         self.actual['light.tree'].state='unknown'
@@ -194,6 +239,6 @@ class BackendLifecycleTests(unittest.IsolatedAsyncioTestCase):
         result=[];conn=SimpleNamespace(send_result=lambda *x:result.append(x),send_error=lambda *x:None)
         await env['ws_enable'](h,conn,{'id':1,'enabled':False})
         self.assertFalse(result[-1][1]['enabled'])
-        await env['ws_engine'](h,conn,{'id':2});self.assertEqual(result[-1][1]['model_version'],'0.10.1')
+        await env['ws_engine'](h,conn,{'id':2});self.assertEqual(result[-1][1]['model_version'],'0.11.0')
         await env['async_unload_entry'](h,object());self.assertEqual(set(cancelled),{'timer','start'})
         await callbacks['timer'](None);self.assertEqual(len(calls),1)

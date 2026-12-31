@@ -4,7 +4,7 @@ Updated: 2026-11-24. GitHub is the maintained source for project documentation, 
 
 ## Current release
 
-[v0.9.3](https://github.com/loskrachos/weihnachtszentrale-hacs/releases/tag/v0.9.3) provides backend lighting schedules, reduced/full seasons, opt-in turn-on properties, optional evening cover coordination and structured configuration with Times / Devices subpages. Updates use Home Assistant Marketplace; the bundled frontend resource is migrated automatically in storage mode.
+[v0.10.1](https://github.com/loskrachos/weihnachtszentrale-hacs/releases/tag/v0.10.1) includes the household permissions and direct mode buttons described below. The release also provides backend lighting schedules, reduced/full seasons, opt-in turn-on properties, optional evening cover coordination and structured configuration with Times / Devices subpages. Updates use Home Assistant Marketplace; the bundled frontend resource is migrated automatically in storage mode.
 
 ## Validation evidence
 
@@ -26,7 +26,7 @@ These observations concern the development installation; they are not a universa
 - [#5: Automatic sidebar panel and seasonal visibility](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/5) — open.
 - [#6: Modern glass-inspired Christmas app redesign](https://github.com/loskrachos/weihnachtszentrale-hacs/issues/6) — design backlog, not implemented.
 
-Party mode and morning cover opening are not implemented. Do not describe proposals as delivered behavior.
+Scheduled morning cover opening remains outside the integration.
 
 ## Where future changes belong
 
@@ -49,3 +49,7 @@ User authorized publication on 2026-11-29. Includes the previous unreleased layo
 ## v0.10.1 household access
 
 User approved the simple shared-household policy: only participant additions/removals require admin; other controls and existing settings are shared by authenticated users. Membership is enforced server-side, not only hidden in the UI. Mode buttons from #12 are included. 174 Python tests and six JS regression programs pass locally. Publication, installation and real-account acceptance evidence is tracked in #12/#13. See PERMISSIONS.md.
+
+## v0.11.0 candidate: Party mode
+
+The Overview provides the Party mode toggle. The backend persists the toggle, pending automatic switch-offs and routed cover-close requests. On release it processes the queued switch-offs, then the pending cover requests with their original targets and safety checks. Midnight, restart and a later scheduled on phase do not clear a queued switch-off. See [PARTY.md](PARTY.md) for the scope, safety-close exception and live acceptance steps. Verified with simulated HA and DOM only.

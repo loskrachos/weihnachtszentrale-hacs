@@ -6,7 +6,7 @@ Standardmäßig deaktiviert. Im Konfigurations-Dashboard separat aktivieren und 
 
 ## Verhalten
 
-Im Dashboard pro Licht „Abends offen halten: Rollladen (optional)“ wählen. „Keiner“ bedeutet keine Sperre. Mehrere Lichter dürfen denselben Rollladen halten. Ein Licht kann weiterhin nur einem Rollladen zugeordnet werden. Morgenöffnung und Party sind nicht implementiert.
+Im Dashboard pro Licht „Abends offen halten: Rollladen (optional)“ wählen. „Keiner“ bedeutet keine Sperre. Mehrere Lichter dürfen denselben Rollladen halten. Ein Licht kann weiterhin nur einem Rollladen zugeordnet werden. Für Partymodus ab v0.11.0 siehe [PARTY.md](PARTY.md). Die Morgenöffnung erfolgt weiterhin über deine bestehende HA-Automation.
 
 Nur Schließwünsche über `weihnachtszentrale.request_cover_close` werden geprüft. Bei aktiver Automatik und aktivem Saisonmodus halten zugeordnete, teilnehmende eingeschaltete Lichter die Fahrt zurück. Unbekannte Lichtzustände werden zunächst als Sperre behandelt. Sobald das letzte Licht aus ist, wird eine weiterhin gültige Anforderung ausgeführt. Ein von der Lichtautomatik übergebener Ausschaltbefehl genügt bei veralteter Zustandsrückmeldung. Ein danach neu gemeldetes manuelles Einschalten sperrt wieder. Lichtfehler dürfen die unabhängigen Sicherheitsprüfungen des Rollladens nicht umgehen.
 
@@ -14,7 +14,7 @@ Die Sperre selbst öffnet keinen Rollladen. Der Rollladen muss bei der Schließa
 
 Eine Anforderung behält Zielposition, Anlass und optional das vorhandene Sicherheitsskript. Keine Fahrt zu einer weiter geöffneten Position. Auch eine Teil-Schließanforderung bleibt eine Schließung. Bestehende Bedingungen der HA-Automation nicht entfernen. Bedingungen, die zum tatsächlichen Nachholzeitpunkt erneut geprüft werden müssen, müssen in einem vorhandenen Sicherheitsskript liegen; dessen Prüfungen werden nicht in der Integration nachgebaut.
 
-Anforderungen werden im HA-Store gespeichert. Sie verfallen am nächsten06:00Uhr, damit nach einer Störung morgens keine alte Abendfahrt nachgeholt wird. Das ist eine aktuelle feste Gültigkeitsgrenze, kein Öffnungszeitpunkt. Vorher kann die Anforderung auf der Übersicht oder über „Schließanforderung verwerfen“ entfernt werden. Für spätere Partylogik wird die Gültigkeit separat weiterentwickelt.
+Anforderungen werden im HA-Store gespeichert. Sie verfallen am nächsten06:00Uhr, damit nach einer Störung morgens keine alte Abendfahrt nachgeholt wird. Das ist eine aktuelle feste Gültigkeitsgrenze, kein Öffnungszeitpunkt. Vorher kann die Anforderung auf der Übersicht oder über „Schließanforderung verwerfen“ entfernt werden. Während einer aktiven Party bleibt eine gültige vorgemerkte Fahrt über die normale Ablaufzeit hinaus erhalten.
 
 Während Pause werden vorgemerkte Fahrten nicht nachgeholt. NEUE Anfragen der weiterhin aktiven HA-Schließautomation werden dann wie ohne Weihnachtssteuerung ausgeführt; Pause ist keine dauerhafte Offenhaltefunktion. Modus Aus entfernt die weihnachtliche Licht-Sperre bei aktiver Automatik.
 

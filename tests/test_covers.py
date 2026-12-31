@@ -64,6 +64,44 @@ class CoverTests(unittest.IsolatedAsyncioTestCase):
  async def test_expiry_no_stale_morning_close(self):
   await self.request();self.now=self.now+timedelta(hours=14);self.states['light.tree']=state('off')
   await self.coord.process();self.assertFalse(self.calls);self.assertFalse(self.coord.pending)
+ async def test_party_replays_light_off_before_partial_cover_after_restart(self):
+  async def call(domain, action, data, **kwargs):
+   self.calls.append((domain, action, data))
+   if domain == 'light':
+    self.states['light.tree'] = state('off')
+  self.hass.services.async_call = call
+  await self.engine.tick()
+  await self.engine.set_party(True)
+  await self.request(position=30)
+  self.now = self.now.replace(hour=22)
+  await self.engine.tick()
+  self.now = self.now.replace(hour=7) + timedelta(days=1)
+  engine = Engine(self.hass, lambda: self.config, self.engine.store, solar, lambda: self.now)
+  await engine.load()
+  coordinator = Coordinator(self.hass, engine, self.store, lambda: self.now)
+  await coordinator.load()
+  engine.covers = coordinator
+  await engine.tick()
+  self.assertFalse(self.calls)
+  await engine.set_party(False)
+  await engine.tick()
+  self.assertEqual(self.calls, [
+   ('light', 'turn_off', {'entity_id': 'light.tree'}),
+   ('cover', 'set_cover_position', {'entity_id': 'cover.window', 'position': 30})])
+
+ async def test_party_holds_routed_request_without_light_coordination(self):
+  self.coord.options['enabled'] = False
+  self.engine.state['enabled'] = False
+  await self.engine.set_party(True)
+  await self.request()
+  self.assertFalse(self.calls)
+  self.states['cover.window'] = state('unavailable')
+  await self.engine.set_party(False)
+  self.assertFalse(self.calls)
+  self.states['cover.window'] = state('open', 100)
+  await self.engine.tick()
+  self.assertEqual(self.calls, [('cover', 'close_cover', {'entity_id': 'cover.window'})])
+
  async def test_manual_partial_movement_keeps_close_request(self):
   await self.request();self.states['cover.window']=state('open',80);await self.coord.process()
   self.assertFalse(self.calls);self.assertIn('cover.window',self.coord.pending)
