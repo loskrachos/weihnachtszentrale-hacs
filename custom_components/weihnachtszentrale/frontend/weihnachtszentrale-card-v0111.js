@@ -1,4 +1,4 @@
-/* v0.11.0: configurable backend light control; no device IDs embedded. */
+/* v0.11.1: configurable backend light control; no device IDs embedded. */
 class WeihnachtszentraleCard extends HTMLElement {
   setConfig(config) {
     this.config=config||{};
@@ -68,7 +68,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     try {
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/preview',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._previewRequest)return;
-      if(result.model_version!=='0.11.0')throw new Error('Backend v0.11.0 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.11.1')throw new Error('Backend v0.11.1 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this.preview=result;this._showPreview(panel);
     } catch(e) {
       if(request===this._previewRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}));
@@ -209,12 +209,29 @@ class WeihnachtszentraleCard extends HTMLElement {
     }catch(e){this.error=String(e.message||e);this.render()}
     finally{button.disabled=false}
   }
+  _renderParty(panel,data){
+    const party=this._el('button',{text:data.party_active?'Partymodus beenden':'Partymodus starten',className:'primary'});
+    party.setAttribute?.('aria-pressed',String(Boolean(data.party_active)));
+    party.addEventListener('click',async()=>{
+      party.disabled=true;
+      try{
+        await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/party',active:!data.party_active});
+        await this._refreshEngine();
+      }catch(e){panel.append(this._el('p',{className:'error',text:String(e.message||e)}))}
+      finally{party.disabled=false}
+    });
+    panel.replaceChildren(this._el('h4',{text:'Partymodus'}),party);
+    if(data.party_active)panel.append(this._el('p',{className:'status-banner',text:'Partymodus aktiv · automatische Ausschaltungen und angebundene Schließfahrten warten.'}));
+    if(data.pending_off?.length)panel.append(this._el('p',{className:'small',text:'Ausstehende Ausschaltungen: '+data.pending_off.length}));
+  }
   async _refreshEngine(){
     const panel=this._root?.querySelector('.engine-status');if(!panel)return;
+    const partyPanel=this._root.querySelector('.party-controls');
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/engine'});
-      if(data.model_version!=='0.11.0')throw new Error('Backend v0.11.0 fehlt.');
+      if(data.model_version!=='0.11.1')throw new Error('Backend v0.11.1 fehlt.');
       this._engineData=data;this._showDeviceStates();
+      this._renderParty(partyPanel,data);
       panel.replaceChildren(this._el('h3',{text:'⚡ Automatik'}),this._el('p',{className:'status-banner',text:data.enabled?'Automatik aktiv · läuft auch ohne geöffnetes Dashboard.':'Automatik pausiert · es werden keine Schaltbefehle gesendet.'}));
       const help=this._el('details',{className:'technical-details'});help.append(this._el('summary',{text:'Hinweise zur Automatik'}));
       help.append(this._el('p',{className:'small',text:'Aktivieren wendet den gespeicherten Zeitplan sofort auf alle Geräte mit aktiver Teilnahme an. Pausieren stoppt die Automatik und lässt die Lichter unverändert. Modus Aus schaltet bei aktiver Automatik die teilnehmenden Lichter aus.'}));
@@ -225,19 +242,6 @@ class WeihnachtszentraleCard extends HTMLElement {
         catch(e){panel.append(this._el('p',{className:'error',text:String(e.message||e)}))}
         finally{button.disabled=false}
       });panel.append(button);
-      const party=this._el('button',{text:data.party_active?'Partymodus beenden':'Partymodus starten',className:'primary'});
-      party.setAttribute?.('aria-pressed',String(Boolean(data.party_active)));
-      party.addEventListener('click',async()=>{
-        party.disabled=true;
-        try{
-          await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/party',active:!data.party_active});
-          await this._refreshEngine();
-        }catch(e){panel.append(this._el('p',{className:'error',text:String(e.message||e)}))}
-        finally{party.disabled=false}
-      });
-      panel.append(party);
-      if(data.party_active)panel.append(this._el('p',{className:'status-banner',text:'Partymodus aktiv · automatische Ausschaltungen und angebundene Schließfahrten warten.'}));
-      if(data.pending_off?.length)panel.append(this._el('p',{className:'small',text:'Ausstehende Ausschaltungen: '+data.pending_off.length}));
       for(const [entity,error] of Object.entries(data.errors||{}))panel.append(this._el('p',{className:'error',text:entity+': '+error}));
       panel.append(this._el('p',{className:'small',text:data.covers?.enabled?'🏠 Rollladenkoordination aktiv':'🏠 Rollladenkoordination deaktiviert'}));
       help.append(this._el('p',{className:'small',text:(data.covers?.enabled?'Rollladenkoordination aktiv. ':'Rollladenkoordination deaktiviert. ')+'Rollladensperre: nur abendliche Schließanforderungen über Weihnachtszentrale; morgens keine Änderung. „Keiner“ deaktiviert die Zuordnung. Pausierte Automatik hält neue automatische Schließanforderungen nicht zurück.'}));
@@ -259,7 +263,11 @@ class WeihnachtszentraleCard extends HTMLElement {
         panel.append(this._el('h3',{text:'Letzte Schaltbefehle'}));
         for(const item of data.history.slice(-5).reverse())panel.append(this._el('p',{className:'small',text:new Date(item.at).toLocaleString('de-DE')+' · '+item.entity_id+' · '+(item.action==='on'?'AN':'AUS')+' · '+item.result}));
       }
-    }catch(e){panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
+    }catch(e){
+      panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}));
+      partyPanel.replaceChildren(this._el('h4',{text:'Partymodus'}),
+        this._el('p',{className:'error',text:'Status konnte nicht geladen werden.'}));
+    }
   }
   async _refreshCoverOptions(){
     const panel=this._root?.querySelector('.cover-options');if(!panel)return;
@@ -298,7 +306,8 @@ class WeihnachtszentraleCard extends HTMLElement {
     }mode.append(modes);
     if(this._modeDraft)mode.append(this._el('p',{className:'small',text:'Auswahl noch nicht gespeichert.'}));
     const save=this._el('button',{text:'Modus speichern',className:'primary'});save.addEventListener('click',()=>this._saveSettings(save));
-    mode.append(this._el('div',{className:'actions'},[save]));
+    mode.append(this._el('div',{className:'actions'},[save]),
+      this._el('div',{className:'party-controls'},[this._el('h4',{text:'Partymodus'})]));
     controls.append(mode,this._el('section',{className:'engine-status'}));card.append(controls);this._refreshEngine();
     const deviceGroup=this._el('section',{className:'section-entry'});
     deviceGroup.append(this._el('h3',{text:'💡 Aktuelle Gerätestände'}));
@@ -391,7 +400,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     this._tilePending.add(entityId);delete this._tileErrors[entityId];this._showDeviceStates();
     try{
       const data=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/light',entity_id:entityId,on});
-      if(data.model_version!=='0.11.0')throw new Error('Passendes Backend für die Lichtkacheln fehlt.');
+      if(data.model_version!=='0.11.1')throw new Error('Passendes Backend für die Lichtkacheln fehlt.');
       this._engineData=data;await this._refreshEngine();
     }catch(e){this._tileErrors[entityId]=String(e.message||e)}
     finally{this._tilePending.delete(entityId);this._showDeviceStates()}
@@ -445,7 +454,7 @@ class WeihnachtszentraleCard extends HTMLElement {
       }
       const result=await this._hass.connection.sendMessagePromise({type:'weihnachtszentrale/actions',settings:JSON.parse(JSON.stringify(this.settings))});
       if(request!==this._actionRequest)return;
-      if(result.model_version!=='0.11.0')throw new Error('Backend v0.11.0 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
+      if(result.model_version!=='0.11.1')throw new Error('Backend v0.11.1 fehlt. Python-Dateien aktualisieren und Home Assistant neu starten.');
       this._actions=result;this._showActions(panel);
     }catch(e){if(request===this._actionRequest)panel.replaceChildren(this._el('p',{className:'error',text:String(e.message||e)}))}
   }
@@ -510,6 +519,8 @@ class WeihnachtszentraleCard extends HTMLElement {
       @container (min-width:1000px){.light-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
       @container (min-width:1250px){.light-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}}
       .mode-buttons{display:flex;flex-wrap:wrap;gap:8px}.mode-buttons>button{flex:1;min-height:44px}
+      .party-controls{margin-top:16px;padding-top:12px;border-top:1px solid var(--divider-color)}
+      .party-controls h4{margin:0 0 8px}
       .overview-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
       .overview-controls>.section-entry,.overview-controls>.engine-status{margin:12px 0}
       .status-banner{font-weight:600}.status-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;padding:14px 0;border-bottom:1px solid var(--divider-color)}
@@ -536,7 +547,7 @@ class WeihnachtszentraleCard extends HTMLElement {
     </style>`;
     const card=this._el('ha-card');this._root.append(card);
     const titles={overview:'Übersicht',configuration:'Konfiguration',actions:'Kommende Aktionen'};
-    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.11.0 – '+titles[this._view()]}));
+    card.append(this._el('h2',{text:'🎄 Weihnachtszentrale v0.11.1 – '+titles[this._view()]}));
     if(this.error)card.append(this._el('p',{className:'error',text:this.error}));
     if(!this.settings)return;
     if(this._view()==='overview'){this._renderOverview(card);return}
